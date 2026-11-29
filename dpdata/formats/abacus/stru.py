@@ -134,6 +134,8 @@ def parse_pos_oneline(pos_line):
     - `angle2`: In non-colinear case, angle between a-axis and real spin projection in ab-plane (in degrees).
     - `cs` or `constrain`: Three numbers (0 or 1) controlling the spin constraint of the atom.
     - `lambda`: Three numbers controlling the lambda of the atom.
+    - `f`, `force`, or `forces`: Three force components, written by ABACUS into output
+      structure files. They are informational and are ignored when reading.
 
     Parameters
     ----------
@@ -179,6 +181,7 @@ def parse_pos_oneline(pos_line):
         angle2_list = None
         constrain_list = None
         lambda_list = None
+        force_list = None
         label = "move"
         for i in range(3, len(sline)):
             # firstly read the label
@@ -202,6 +205,9 @@ def parse_pos_oneline(pos_line):
             elif sline[i] in ["lambda"]:
                 label = "lambda"
                 lambda_list = []
+            elif sline[i] in ["f", "force", "forces"]:
+                label = "force"
+                force_list = []
 
             # the read the value to the list
             elif label == "move":
@@ -218,6 +224,8 @@ def parse_pos_oneline(pos_line):
                 constrain_list.append(bool(int(sline[i])))
             elif label == "lambda":
                 lambda_list.append(float(sline[i]))
+            elif label == "force":
+                force_list.append(float(sline[i]))
 
         if move_list is not None and len(move_list) > 0:
             if len(move_list) == 3:
@@ -266,6 +274,10 @@ def parse_pos_oneline(pos_line):
                 lambda1 = lambda_list[0]
             else:
                 raise RuntimeError(f"Invalid lambda {pos_line}")
+
+        # forces are informational (ABACUS ignores them when reading a STRU file)
+        if force_list is not None and len(force_list) != 3:
+            raise RuntimeError(f"Invalid force {pos_line}")
 
     return pos, move, velocity, magmom, angle1, angle2, constrain, lambda1
 
@@ -320,7 +332,10 @@ def get_cartesian_coords(coords, coord_type, celldm, cell):
 
     Args:
         coords (np.ndarray): atomic coordinates read from the STRU file.
-        coord_type (str): the coordination type, either "cartesian" or "direct".
+        coord_type (str): the coordination type in lower case: "direct", "cartesian"
+            (in units of the lattice constant), "cartesian_au" (in bohr),
+            "cartesian_angstrom", or "cartesian_angstrom_center_xy"/"_xz"/"_yz"/"_xyz"
+            (in angstrom, relative to the center of the cell along the given axes).
         celldm (float): the lattice constant.
         cell (np.ndarray): the cell vectors in angstrom.
 
@@ -330,6 +345,22 @@ def get_cartesian_coords(coords, coord_type, celldm, cell):
     """
     if coord_type == "cartesian":
         return coords * celldm * bohr2ang
+    elif coord_type == "cartesian_au":
+        return coords * bohr2ang
+    elif coord_type == "cartesian_angstrom":
+        return coords
+    elif coord_type in (
+        "cartesian_angstrom_center_xy",
+        "cartesian_angstrom_center_xz",
+        "cartesian_angstrom_center_yz",
+        "cartesian_angstrom_center_xyz",
+    ):
+        # same origin as ABACUS (calculate_lattice_center): half of the sum of the
+        # cell vectors, kept only along the axes named in the coordinate type
+        axes = coord_type[len("cartesian_angstrom_center_") :]
+        center = np.sum(cell, axis=0) / 2
+        center = np.where([c in axes for c in "xyz"], center, 0.0)
+        return coords + center
     elif coord_type == "direct":
         return np.matmul(coords, cell)
     else:

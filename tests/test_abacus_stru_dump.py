@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 import unittest
 
+import numpy as np
 from context import dpdata
 from test_vasp_poscar_dump import myfilecmp
 
-from dpdata.formats.abacus.stru import parse_pos_oneline
+from dpdata.formats.abacus.stru import bohr2ang, parse_pos_oneline
 
 
 class TestStruDump(unittest.TestCase):
@@ -402,6 +404,80 @@ class TestABACUSParseStru(unittest.TestCase):
 
         line = "1.0 2.0 3.0 lambda 1 2 3 4"
         self.assertRaises(RuntimeError, parse_pos_oneline, line), line
+
+        line = "1.0 2.0 3.0 m 1 1 1 f 0.1 0.2"
+        self.assertRaises(RuntimeError, parse_pos_oneline, line), line
+
+    def test_parse_pos_oneline_force(self):
+        # ABACUS writes forces into output STRU files (STRU_NOW, STRU_FINAL, ...)
+        for key in ("f", "force", "forces"):
+            pos, move, velocity, magmom, angle1, angle2, constrain, lambda1 = (
+                parse_pos_oneline(f"1.0 2.0 3.0 m 1 0 1 {key} 0.1 -0.2 0.3 mag 2.0")
+            )
+            self.assertEqual(pos, [1.0, 2.0, 3.0])
+            self.assertEqual(move, [1, 0, 1])
+            self.assertEqual(magmom, 2.0)
+
+
+class TestABACUSStruCoordinateTypes(unittest.TestCase):
+    # non-orthogonal cell in angstrom (LATTICE_CONSTANT is 1 angstrom in bohr)
+    cell = np.array([[3.0, 0.0, 0.0], [-1.5, 2.6, 0.0], [0.4, 0.3, 10.0]])
+    direct = np.array([[0.1, 0.2, 0.3], [0.6, 0.7, 0.8]])
+
+    def read_stru(self, coord_type, positions, extra=""):
+        lattice = "\n".join(" ".join(f"{x:.12f}" for x in row) for row in self.cell)
+        atoms = "\n".join(
+            " ".join(f"{x:.12f}" for x in pos) + " m 1 1 1" + extra for pos in positions
+        )
+        stru = f"""ATOMIC_SPECIES
+Si 28.0850 Si.upf
+
+LATTICE_CONSTANT
+{1 / bohr2ang:.12f}
+
+LATTICE_VECTORS
+{lattice}
+
+ATOMIC_POSITIONS
+{coord_type}
+
+Si
+0.0
+{len(positions)}
+{atoms}
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fname = os.path.join(tmpdir, "STRU")
+            with open(fname, "w") as f:
+                f.write(stru)
+            return dpdata.System(fname, fmt="abacus/stru")["coords"][0]
+
+    def test_coordinate_types(self):
+        cart = self.direct @ self.cell  # angstrom
+        half = self.cell.sum(axis=0) / 2
+        cases = {
+            "Direct": self.direct,
+            "Cartesian": cart,  # in units of LATTICE_CONSTANT = 1 angstrom
+            "Cartesian_angstrom": cart,
+            "Cartesian_au": cart / bohr2ang,
+            # origin at half of the sum of the cell vectors, along the named axes
+            "Cartesian_angstrom_center_xy": cart - half * [1, 1, 0],
+            "Cartesian_angstrom_center_xz": cart - half * [1, 0, 1],
+            "Cartesian_angstrom_center_yz": cart - half * [0, 1, 1],
+            "Cartesian_angstrom_center_xyz": cart - half,
+        }
+        for coord_type, positions in cases.items():
+            with self.subTest(coord_type=coord_type):
+                np.testing.assert_allclose(
+                    self.read_stru(coord_type, positions), cart, atol=1e-8
+                )
+
+    def test_output_stru_with_forces(self):
+        cart = self.direct @ self.cell
+        coords = self.read_stru(
+            "Cartesian_angstrom", cart, extra=" f 0.000004 -0.000002 0.000464"
+        )
+        np.testing.assert_allclose(coords, cart, atol=1e-8)
 
 
 if __name__ == "__main__":
