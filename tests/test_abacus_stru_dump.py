@@ -9,7 +9,7 @@ import numpy as np
 from context import dpdata
 from test_vasp_poscar_dump import myfilecmp
 
-from dpdata.formats.abacus.stru import bohr2ang, parse_pos_oneline
+from dpdata.formats.abacus.stru import parse_pos_oneline
 
 
 class TestStruDump(unittest.TestCase):
@@ -417,15 +417,28 @@ class TestABACUSParseStru(unittest.TestCase):
             self.assertEqual(pos, [1.0, 2.0, 3.0])
             self.assertEqual(move, [1, 0, 1])
             self.assertEqual(magmom, 2.0)
+            self.assertIsNone(velocity)
+            self.assertIsNone(angle1)
+            self.assertIsNone(angle2)
+            self.assertIsNone(constrain)
+            self.assertIsNone(lambda1)
 
 
 class TestABACUSStruCoordinateTypes(unittest.TestCase):
-    # non-orthogonal cell in angstrom (LATTICE_CONSTANT is 1 angstrom in bohr)
-    cell = np.array([[3.0, 0.0, 0.0], [-1.5, 2.6, 0.0], [0.4, 0.3, 10.0]])
+    # LATTICE_CONSTANT is 2 bohr = 1.058354421806 angstrom (CODATA 2018 bohr
+    # radius, as in dpdata.unit), written out instead of taken from bohr2ang so
+    # that a wrong celldm * bohr2ang conversion makes the test fail
+    celldm = 2.0
+    alat = 1.058354421806
+    # non-orthogonal cell, in units of LATTICE_CONSTANT
+    lattice = np.array([[3.0, 0.0, 0.0], [-1.5, 2.6, 0.0], [0.4, 0.3, 10.0]])
+    cell = lattice * alat  # angstrom
     direct = np.array([[0.1, 0.2, 0.3], [0.6, 0.7, 0.8]])
 
-    def read_stru(self, coord_type, positions, extra=""):
-        lattice = "\n".join(" ".join(f"{x:.12f}" for x in row) for row in self.cell)
+    def read_stru(self, coord_type, positions, extra="", lattice=None):
+        if lattice is None:
+            lattice = self.lattice
+        lattice = "\n".join(" ".join(f"{x:.12f}" for x in row) for row in lattice)
         atoms = "\n".join(
             " ".join(f"{x:.12f}" for x in pos) + " m 1 1 1" + extra for pos in positions
         )
@@ -433,7 +446,7 @@ class TestABACUSStruCoordinateTypes(unittest.TestCase):
 Si 28.0850 Si.upf
 
 LATTICE_CONSTANT
-{1 / bohr2ang:.12f}
+{self.celldm}
 
 LATTICE_VECTORS
 {lattice}
@@ -457,9 +470,9 @@ Si
         half = self.cell.sum(axis=0) / 2
         cases = {
             "Direct": self.direct,
-            "Cartesian": cart,  # in units of LATTICE_CONSTANT = 1 angstrom
+            "Cartesian": self.direct @ self.lattice,  # in units of LATTICE_CONSTANT
             "Cartesian_angstrom": cart,
-            "Cartesian_au": cart / bohr2ang,
+            "Cartesian_au": self.direct @ self.lattice * self.celldm,  # in bohr
             # origin at half of the sum of the cell vectors, along the named axes
             "Cartesian_angstrom_center_xy": cart - half * [1, 1, 0],
             "Cartesian_angstrom_center_xz": cart - half * [1, 0, 1],
@@ -470,6 +483,28 @@ Si
             with self.subTest(coord_type=coord_type):
                 np.testing.assert_allclose(
                     self.read_stru(coord_type, positions), cart, atol=1e-8
+                )
+
+    def test_center_origin_matches_abacus(self):
+        # Lattice and xyz center from ABACUS's own unit test
+        # CalculateLatticeCenterNonCubic (source/source_cell/test/read_atoms_hlp_test.cpp);
+        # for xy/xz/yz, calculate_lattice_center keeps only the named components.
+        # With the Direct (0.5, 0.5, 0) reading of the docs, xy would give (5, 3, 0).
+        lattice = np.array([[8.0, 0.0, 0.0], [2.0, 6.0, 0.0], [1.0, 1.0, 10.0]])
+        centers = {  # in units of LATTICE_CONSTANT
+            "xy": [5.5, 3.5, 0.0],
+            "xz": [5.5, 0.0, 5.0],
+            "yz": [0.0, 3.5, 5.0],
+            "xyz": [5.5, 3.5, 5.0],
+        }
+        offsets = np.array([[0.0, 0.0, 0.0], [1.0, -0.5, 2.0]])  # angstrom
+        for axes, center in centers.items():
+            with self.subTest(axes=axes):
+                coords = self.read_stru(
+                    f"Cartesian_angstrom_center_{axes}", offsets, lattice=lattice
+                )
+                np.testing.assert_allclose(
+                    coords, np.array(center) * self.alat + offsets, atol=1e-8
                 )
 
     def test_output_stru_with_forces(self):
