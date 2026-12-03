@@ -132,7 +132,8 @@ def parse_pos_oneline(pos_line):
     - `mag` or `magmom`: Start magnetization for each atom. Can be one number (colinear) or three numbers (non-colinear).
     - `angle1`: In non-colinear case, angle between c-axis and real spin (in degrees).
     - `angle2`: In non-colinear case, angle between a-axis and real spin projection in ab-plane (in degrees).
-    - `cs` or `constrain`: Three numbers (0 or 1) controlling the spin constraint of the atom.
+    - `sc` or `constrain`: Three numbers (0 or 1) controlling the spin constraint of the atom.
+      ABACUS itself reads only `sc`.
     - `lambda`: Three numbers controlling the lambda of the atom.
     - `f`, `force`, or `forces`: Three force components, written by ABACUS into output
       structure files. They are informational and are ignored when reading.
@@ -159,7 +160,7 @@ def parse_pos_oneline(pos_line):
         Fe
         1.0
         2
-        0.0 0.0 0.0 m 0 0 0 mag 1.0 angle1 90 angle2 0 cs 0 0 0
+        0.0 0.0 0.0 m 0 0 0 mag 1.0 angle1 90 angle2 0 sc 0 0 0
         0.5 0.5 0.5 m 1 1 1 mag 1.0 angle1 90 angle2 180
         ```
     """
@@ -364,7 +365,11 @@ def get_cartesian_coords(coords, coord_type, celldm, cell):
     elif coord_type == "direct":
         return np.matmul(coords, cell)
     else:
-        raise RuntimeError(f"Invalid coordination type: {coord_type}")
+        raise RuntimeError(
+            f"Unsupported coordinate type: {coord_type}. Supported: "
+            "direct, cartesian, cartesian_au, cartesian_angstrom, "
+            "cartesian_angstrom_center_{xy,xz,yz,xyz}"
+        )
 
 
 def parse_pos(coords_lines, atom_names, celldm, cell):

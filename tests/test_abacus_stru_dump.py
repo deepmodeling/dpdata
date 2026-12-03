@@ -507,6 +507,13 @@ Si
                     coords, np.array(center) * self.alat + offsets, atol=1e-8
                 )
 
+    def test_unsupported_coordinate_type(self):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Unsupported coordinate type: cartesian_bohr. Supported: direct, cartesian,",
+        ):
+            self.read_stru("Cartesian_bohr", self.direct)
+
     def test_output_stru_with_forces(self):
         cart = self.direct @ self.cell
         coords = self.read_stru(
