@@ -507,6 +507,25 @@ Si
                     coords, np.array(center) * self.alat + offsets, atol=1e-8
                 )
 
+    def test_center_origin_matches_abacus_run(self):
+        # STRU.center_* were read by ABACUS v3.10.1 (conda-forge build, one relax
+        # step with fixed atoms), and STRU_ION_D.center_* is the Direct STRU it
+        # wrote back. Lattice: CalculateLatticeCenterNonCubic, as in
+        # test_center_origin_matches_abacus, with LATTICE_CONSTANT = 2 bohr.
+        # ABACUS 3.10.1 converts angstrom with a bohr radius of 0.529177, so the
+        # positions agree to about 3e-6 angstrom. With the Direct (0.5, 0.5, 0)
+        # reading of the docs, xy/xz/yz would be off by 0.5 to 1.6 angstrom.
+        for axes in ("xy", "xz", "yz", "xyz"):
+            with self.subTest(axes=axes):
+                read = dpdata.System(
+                    f"abacus.stru.center/STRU.center_{axes}", fmt="abacus/stru"
+                )
+                ref = dpdata.System(
+                    f"abacus.stru.center/STRU_ION_D.center_{axes}", fmt="abacus/stru"
+                )
+                np.testing.assert_allclose(read["cells"], ref["cells"], atol=1e-10)
+                np.testing.assert_allclose(read["coords"], ref["coords"], atol=1e-5)
+
     def test_unsupported_coordinate_type(self):
         with self.assertRaisesRegex(
             RuntimeError,
