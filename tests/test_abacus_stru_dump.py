@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 import unittest
 
+import numpy as np
 from context import dpdata
 from test_vasp_poscar_dump import myfilecmp
 
@@ -402,6 +404,141 @@ class TestABACUSParseStru(unittest.TestCase):
 
         line = "1.0 2.0 3.0 lambda 1 2 3 4"
         self.assertRaises(RuntimeError, parse_pos_oneline, line), line
+
+        line = "1.0 2.0 3.0 m 1 1 1 f 0.1 0.2"
+        self.assertRaises(RuntimeError, parse_pos_oneline, line), line
+
+    def test_parse_pos_oneline_force(self):
+        # ABACUS writes forces into output STRU files (STRU_NOW, STRU_FINAL, ...)
+        for key in ("f", "force", "forces"):
+            pos, move, velocity, magmom, angle1, angle2, constrain, lambda1 = (
+                parse_pos_oneline(f"1.0 2.0 3.0 m 1 0 1 {key} 0.1 -0.2 0.3 mag 2.0")
+            )
+            self.assertEqual(pos, [1.0, 2.0, 3.0])
+            self.assertEqual(move, [1, 0, 1])
+            self.assertEqual(magmom, 2.0)
+            self.assertIsNone(velocity)
+            self.assertIsNone(angle1)
+            self.assertIsNone(angle2)
+            self.assertIsNone(constrain)
+            self.assertIsNone(lambda1)
+
+
+class TestABACUSStruCoordinateTypes(unittest.TestCase):
+    # LATTICE_CONSTANT is 2 bohr = 1.058354421806 angstrom (CODATA 2018 bohr
+    # radius, as in dpdata.unit), written out instead of taken from bohr2ang so
+    # that a wrong celldm * bohr2ang conversion makes the test fail
+    celldm = 2.0
+    alat = 1.058354421806
+    # non-orthogonal cell, in units of LATTICE_CONSTANT
+    lattice = np.array([[3.0, 0.0, 0.0], [-1.5, 2.6, 0.0], [0.4, 0.3, 10.0]])
+    cell = lattice * alat  # angstrom
+    direct = np.array([[0.1, 0.2, 0.3], [0.6, 0.7, 0.8]])
+
+    def read_stru(self, coord_type, positions, extra="", lattice=None):
+        if lattice is None:
+            lattice = self.lattice
+        lattice = "\n".join(" ".join(f"{x:.12f}" for x in row) for row in lattice)
+        atoms = "\n".join(
+            " ".join(f"{x:.12f}" for x in pos) + " m 1 1 1" + extra for pos in positions
+        )
+        stru = f"""ATOMIC_SPECIES
+Si 28.0850 Si.upf
+
+LATTICE_CONSTANT
+{self.celldm}
+
+LATTICE_VECTORS
+{lattice}
+
+ATOMIC_POSITIONS
+{coord_type}
+
+Si
+0.0
+{len(positions)}
+{atoms}
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fname = os.path.join(tmpdir, "STRU")
+            with open(fname, "w") as f:
+                f.write(stru)
+            return dpdata.System(fname, fmt="abacus/stru")["coords"][0]
+
+    def test_coordinate_types(self):
+        cart = self.direct @ self.cell  # angstrom
+        half = self.cell.sum(axis=0) / 2
+        cases = {
+            "Direct": self.direct,
+            "Cartesian": self.direct @ self.lattice,  # in units of LATTICE_CONSTANT
+            "Cartesian_angstrom": cart,
+            "Cartesian_au": self.direct @ self.lattice * self.celldm,  # in bohr
+            # origin at half of the sum of the cell vectors, along the named axes
+            "Cartesian_angstrom_center_xy": cart - half * [1, 1, 0],
+            "Cartesian_angstrom_center_xz": cart - half * [1, 0, 1],
+            "Cartesian_angstrom_center_yz": cart - half * [0, 1, 1],
+            "Cartesian_angstrom_center_xyz": cart - half,
+        }
+        for coord_type, positions in cases.items():
+            with self.subTest(coord_type=coord_type):
+                np.testing.assert_allclose(
+                    self.read_stru(coord_type, positions), cart, atol=1e-8
+                )
+
+    def test_center_origin_matches_abacus(self):
+        # Lattice and xyz center from ABACUS's own unit test
+        # CalculateLatticeCenterNonCubic (source/source_cell/test/read_atoms_hlp_test.cpp);
+        # for xy/xz/yz, calculate_lattice_center keeps only the named components.
+        # With the Direct (0.5, 0.5, 0) reading of the docs, xy would give (5, 3, 0).
+        lattice = np.array([[8.0, 0.0, 0.0], [2.0, 6.0, 0.0], [1.0, 1.0, 10.0]])
+        centers = {  # in units of LATTICE_CONSTANT
+            "xy": [5.5, 3.5, 0.0],
+            "xz": [5.5, 0.0, 5.0],
+            "yz": [0.0, 3.5, 5.0],
+            "xyz": [5.5, 3.5, 5.0],
+        }
+        offsets = np.array([[0.0, 0.0, 0.0], [1.0, -0.5, 2.0]])  # angstrom
+        for axes, center in centers.items():
+            with self.subTest(axes=axes):
+                coords = self.read_stru(
+                    f"Cartesian_angstrom_center_{axes}", offsets, lattice=lattice
+                )
+                np.testing.assert_allclose(
+                    coords, np.array(center) * self.alat + offsets, atol=1e-8
+                )
+
+    def test_center_origin_matches_abacus_run(self):
+        # STRU.center_* were read by ABACUS v3.10.1 (conda-forge build, one relax
+        # step with fixed atoms), and STRU_ION_D.center_* is the Direct STRU it
+        # wrote back. Lattice: CalculateLatticeCenterNonCubic, as in
+        # test_center_origin_matches_abacus, with LATTICE_CONSTANT = 2 bohr.
+        # ABACUS 3.10.1 converts angstrom with a bohr radius of 0.529177, so the
+        # positions agree to about 3e-6 angstrom. With the Direct (0.5, 0.5, 0)
+        # reading of the docs, xy/xz/yz would be off by 0.5 to 1.6 angstrom.
+        for axes in ("xy", "xz", "yz", "xyz"):
+            with self.subTest(axes=axes):
+                read = dpdata.System(
+                    f"abacus.stru.center/STRU.center_{axes}", fmt="abacus/stru"
+                )
+                ref = dpdata.System(
+                    f"abacus.stru.center/STRU_ION_D.center_{axes}", fmt="abacus/stru"
+                )
+                np.testing.assert_allclose(read["cells"], ref["cells"], atol=1e-10)
+                np.testing.assert_allclose(read["coords"], ref["coords"], atol=1e-5)
+
+    def test_unsupported_coordinate_type(self):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Unsupported coordinate type: cartesian_bohr. Supported: direct, cartesian,",
+        ):
+            self.read_stru("Cartesian_bohr", self.direct)
+
+    def test_output_stru_with_forces(self):
+        cart = self.direct @ self.cell
+        coords = self.read_stru(
+            "Cartesian_angstrom", cart, extra=" f 0.000004 -0.000002 0.000464"
+        )
+        np.testing.assert_allclose(coords, cart, atol=1e-8)
 
 
 if __name__ == "__main__":

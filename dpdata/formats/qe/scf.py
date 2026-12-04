@@ -11,6 +11,9 @@ from dpdata.utils import open_file
 from .traj import (
     convert_celldm,
     kbar2evperang3,
+    load_celldm,
+    load_lattice_parameter,
+    resolve_celldm,
     ry2ev,
 )
 from .traj import (
@@ -89,23 +92,9 @@ def get_cell(lines):
             break
         else:
             raise RuntimeError("CELL_PARAMETERS block cannot be found")
-    elif ibrav == 1:
-        a = None
-        for iline in lines:
-            line = iline.replace("=", " ").replace(",", "").split()
-            if len(line) >= 2 and "a" == line[0]:
-                # print("line = ", line)
-                a = float(line[1].replace("D", "E").replace("d", "e"))
-            if len(line) >= 2 and "celldm(1)" == line[0]:
-                a = float(line[1].replace("D", "E").replace("d", "e")) * bohr2ang
-        # print("a = ", a)
-        if not a:
-            raise RuntimeError("parameter 'a' or 'celldm(1)' cannot be found.")
-        ret = np.array([[a, 0.0, 0.0], [0.0, a, 0.0], [0.0, 0.0, a]])
-    elif ibrav in (2, 3, -3):
-        ret = convert_celldm(ibrav, [_input_alat(lines)]) * bohr2ang
     else:
-        raise RuntimeError("ibrav > 1 not supported yet.")
+        celldm = resolve_celldm(lines, ibrav, load_celldm(lines))
+        ret = convert_celldm(ibrav, celldm) * bohr2ang
     return ret
 
 
@@ -124,13 +113,11 @@ def _cell_unit(line):
 
 
 def _input_alat(lines):
-    for line in lines:
-        words = line.replace("=", " ").replace(",", " ").split()
-        if len(words) >= 2 and words[0].lower() == "celldm(1)":
-            return float(words[1].replace("D", "E").replace("d", "e"))
-        if len(words) >= 2 and words[0].lower() == "a":
-            return float(words[1].replace("D", "E").replace("d", "e"))
-    raise RuntimeError("parameter 'a' or 'celldm(1)' cannot be found")
+    """Return the input ``alat`` parameter in bohr from ``celldm(1)`` or ``A``."""
+    alat_ang = load_lattice_parameter(lines, load_celldm(lines))
+    if alat_ang is None:
+        raise RuntimeError("parameter 'a' or 'celldm(1)' cannot be found")
+    return alat_ang / bohr2ang
 
 
 def get_coords(lines, cell):
@@ -159,7 +146,14 @@ def get_coords(lines, cell):
                 for parts in block
             ]
         )
-        coord = _convert_positions(coord, unit, cell, alat=_card_alat(line))
+        alat = _card_alat(line)
+        if unit == "alat" and alat is None:
+            # Prefer explicit celldm(1)/A from &SYSTEM over |cell[0]| so non-cubic
+            # Bravais lattices (e.g. FCC/BCC) scale by the true alat.
+            alat_ang = load_lattice_parameter(lines, load_celldm(lines))
+            if alat_ang is not None:
+                alat = alat_ang / bohr2ang
+        coord = _convert_positions(coord, unit, cell, alat=alat)
         break
     else:
         raise RuntimeError("ATOMIC_POSITIONS block cannot be found")
@@ -484,11 +478,12 @@ def get_frames(fname, begin=0, step=1):
     # that case; this preserves the existing one-frame ``qe/pw/scf`` behavior.
     if len(output_coords) == 0:
         output_coords = input_coords[np.newaxis, :, :]
-    # A static pw.x run prints one ``total energy`` line for every SCF
-    # iteration but only one force frame.  Keep the converged (last) energy in
-    # that case; AIMD output normally has one final energy per position frame.
-    if len(energies) > len(output_coords):
+    # A static pw.x run without output position blocks only needs the final
+    # converged energy. For multi-frame AIMD outputs, keep leading energies so
+    # an interrupted final step does not shift earlier frame labels.
+    if not output_units and len(energies) > len(output_coords):
         energies = energies[-len(output_coords) :]
+    raw_coord_frames = len(output_coords)
     nframes = _frame_count(output_coords, energies, forces)
     if nframes == 0:
         raise RuntimeError("QE output does not contain a complete labeled frame")
@@ -499,7 +494,7 @@ def get_frames(fname, begin=0, step=1):
     output_coords = output_coords[:nframes]
     energies = energies[:nframes]
     forces = forces[:nframes]
-    cell_frame_count = len(output_coords) if output_units else nframes
+    cell_frame_count = raw_coord_frames if output_units else nframes
     cells = _output_cell_frames(outlines, cell_frame_count, cell)[:nframes]
     if output_units:
         alat = _output_alat(outlines, cell)

@@ -83,8 +83,6 @@ class QECPTrajFormat(Format):
         return data
 
 
-@Format.register("qe/pw/aimd")
-@Format.register("qe/pw/aimd_output")
 @Format.register("qe/pw/scf")
 class QECPPWSCFFormat(Format):
     """Quantum ESPRESSO PWscf self-consistent-field output.
@@ -134,6 +132,8 @@ class QECPPWSCFFormat(Format):
         return data
 
 
+@Format.register("qe/pw/aimd")
+@Format.register("qe/pw/aimd_output")
 @Format.register("qe/pw/md")
 class QECPPWMDFormat(Format):
     """Quantum ESPRESSO ``pw.x`` molecular-dynamics output."""

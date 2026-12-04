@@ -74,7 +74,10 @@ class System:
 
     Restrictions:
         - `d_example['orig']` is always [0, 0, 0]
-        - `d_example['cells'][ii]` is always lower triangular (lammps cell tensor convention)
+        - `d_example['cells'][ii]` is lower triangular (the LAMMPS cell tensor
+          convention) when `rot_lower_triangular` is enabled. Set
+          `rot_lower_triangular=False` while loading to preserve the source
+          cell orientation.
 
     Attributes
     ----------
@@ -108,6 +111,7 @@ class System:
         step: int = 1,
         data: dict[str, Any] | None = None,
         convergence_check: bool = True,
+        rot_lower_triangular: bool = True,
         **kwargs,
     ):
         """Constructor.
@@ -131,7 +135,7 @@ class System:
                 - ``vasp/xml``: vasp xml
                 - ``qe/cp/traj``: Quantum Espresso CP trajectory files. should have: file_name+'.in' and file_name+'.pos'
                 - ``qe/pw/scf``: Quantum Espresso PW single point or AIMD calculations. Both input and output files are required. If file_name is a string, it denotes the output file name. Input file name is obtained by replacing 'out' by 'in' from file_name. Or file_name is a list, with the first element being the input file name and the second element being the output filename.
-                - ``qe/pw/aimd``: Quantum Espresso PW AIMD output (alias of ``qe/pw/scf``).
+                - ``qe/pw/aimd``: Quantum Espresso PW AIMD output (alias of ``qe/pw/md``).
                 - ``qe/pw/md``: Quantum Espresso PW AIMD output.
                 - ``abacus/scf``: ABACUS pw/lcao scf. The directory containing INPUT file is required.
                 - ``abacus/md``: ABACUS pw/lcao MD. The directory containing INPUT file is required.
@@ -182,6 +186,9 @@ class System:
             The raw data of System class.
         convergence_check : boolean
             Whether to request a convergence check.
+        rot_lower_triangular : boolean
+            Whether to apply the registered ``rot_lower_triangular`` post
+            function after loading. The default is ``True``.
         **kwargs : dict
             other parameters
         """
@@ -199,15 +206,19 @@ class System:
             return
         if file_name is None:
             return
-        self.from_fmt(
-            file_name,
-            fmt,
-            type_map=type_map,
-            begin=begin,
-            step=step,
-            convergence_check=convergence_check,
+        load_kwargs = {
+            "type_map": type_map,
+            "begin": begin,
+            "step": step,
+            "convergence_check": convergence_check,
             **kwargs,
-        )
+        }
+        # The default keeps the historical post-processing behavior. Only
+        # pass an explicit opt-out to format readers; this avoids adding a
+        # control-only keyword to third-party readers that do not accept it.
+        if not rot_lower_triangular:
+            load_kwargs["rot_lower_triangular"] = False
+        self.from_fmt(file_name, fmt, **load_kwargs)
 
         if type_map is not None:
             self.apply_type_map(type_map)
@@ -238,7 +249,29 @@ class System:
             fmt = os.path.basename(file_name).split(".")[-1].lower()
         return self.from_fmt_obj(load_format(fmt), file_name, **kwargs)
 
+    def _get_post_func_controls(
+        self, from_method: Any, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Remove registered post-function controls from format arguments."""
+        controls = {}
+        for post_f in getattr(from_method, "post_func", ()):
+            if post_f in kwargs:
+                controls[post_f] = kwargs.pop(post_f)
+        return controls
+
+    def _apply_post_funcs(self, from_method: Any, controls: dict[str, Any]):
+        """Run registered post functions unless explicitly disabled.
+
+        A post function can be disabled by passing a false value under its
+        registered name. This keeps format-specific post-processing opt-out
+        while retaining the existing default behavior.
+        """
+        for post_f in getattr(from_method, "post_func", ()):
+            if controls.get(post_f, True):
+                self.post_funcs.get_plugin(post_f)(self)
+
     def from_fmt_obj(self, fmtobj: Format, file_name: Any, **kwargs: Any):
+        post_func_controls = self._get_post_func_controls(fmtobj.from_system, kwargs)
         data = fmtobj.from_system(file_name, **kwargs)
         if data:
             if isinstance(data, (list, tuple)):
@@ -247,9 +280,7 @@ class System:
             else:
                 self.data = {**self.data, **data}
                 self.check_data()
-            if hasattr(fmtobj.from_system, "post_func"):
-                for post_f in fmtobj.from_system.post_func:  # type: ignore
-                    self.post_funcs.get_plugin(post_f)(self)
+            self._apply_post_funcs(fmtobj.from_system, post_func_controls)
         return self
 
     def to(self, fmt: str, *args: Any, **kwargs: Any) -> System:
@@ -1026,6 +1057,9 @@ class System:
     ):
         """Pick atom index.
 
+        The returned system has independent data and metadata. Editing it does
+        not modify the source, and editing the source does not modify it.
+
         Parameters
         ----------
         idx : int or list or slice
@@ -1052,7 +1086,13 @@ class System:
                     slice(None) for _ in self.data[tt.name].shape
                 ]
                 new_shape[axis_natoms] = idx
-                new_sys.data[tt.name] = self.data[tt.name][tuple(new_shape)]
+                # Index once; copy only slice results that still share storage,
+                # avoiding a second full memcpy for permutations/index lists.
+                source = self.data[tt.name]
+                selected = source[tuple(new_shape)]
+                if np.shares_memory(selected, source):
+                    selected = selected.copy()
+                new_sys.data[tt.name] = selected
         # recalculate atom_numbs according to atom_types
         atom_numbs = np.bincount(
             new_sys.data["atom_types"], minlength=len(self.get_atom_names())
@@ -1219,7 +1259,7 @@ class LabeledSystem(System):
                 - ``deepmd/hdf5/mixed``: deepmd mixed type hdf5
                 - ``qe/cp/traj``: Quantum Espresso CP trajectory files. should have: file_name+'.in', file_name+'.pos', file_name+'.evp' and file_name+'.for'
                 - ``qe/pw/scf``: Quantum Espresso PW single point or AIMD calculations. Both input and output files are required. If file_name is a string, it denotes the output file name. Input file name is obtained by replacing 'out' by 'in' from file_name. Or file_name is a list, with the first element being the input file name and the second element being the output filename.
-                - ``qe/pw/aimd``: Quantum Espresso PW AIMD output (alias of ``qe/pw/scf``).
+                - ``qe/pw/aimd``: Quantum Espresso PW AIMD output (alias of ``qe/pw/md``).
                 - ``qe/pw/md``: Quantum Espresso PW AIMD output.
                 - ``siesta/output``: siesta SCF output file
                 - ``siesta/aimd_output``: siesta aimd output file
@@ -1261,6 +1301,9 @@ class LabeledSystem(System):
     post_funcs = Plugin() + System.post_funcs
 
     def from_fmt_obj(self, fmtobj, file_name, **kwargs):
+        post_func_controls = self._get_post_func_controls(
+            fmtobj.from_labeled_system, kwargs
+        )
         data = fmtobj.from_labeled_system(file_name, **kwargs)
         if data:
             if isinstance(data, (list, tuple)):
@@ -1269,9 +1312,7 @@ class LabeledSystem(System):
             else:
                 self.data = {**self.data, **data}
                 self.check_data()
-            if hasattr(fmtobj.from_labeled_system, "post_func"):
-                for post_f in fmtobj.from_labeled_system.post_func:  # type: ignore
-                    self.post_funcs.get_plugin(post_f)(self)
+            self._apply_post_funcs(fmtobj.from_labeled_system, post_func_controls)
         return self
 
     def to_fmt_obj(self, fmtobj, *args, **kwargs):

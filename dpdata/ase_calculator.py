@@ -38,7 +38,7 @@ class DPDataCalculator(Calculator):
     def calculate(
         self,
         atoms: Atoms | None = None,
-        properties: list[str] = ["energy", "forces"],
+        properties: list[str] | None = None,
         system_changes: list[str] = all_changes,
     ):
         """Run calculation with a driver.
@@ -47,12 +47,14 @@ class DPDataCalculator(Calculator):
         ----------
         atoms : Optional[Atoms], optional
             atoms object to run the calculation on, by default None
-        properties : List[str], optional
+        properties : Optional[List[str]], optional
             unused, only for function signature compatibility,
-            by default ["energy", "forces"]
+            by default None
         system_changes : List[str], optional
             unused, only for function signature compatibility, by default all_changes
         """
+        if properties is None:
+            properties = ["energy", "forces"]
         assert atoms is not None
         atoms = atoms.copy()
 
