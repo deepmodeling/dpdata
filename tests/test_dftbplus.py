@@ -188,6 +188,33 @@ H O
         # Without a stress tensor in the output there is no virial label.
         self.assertNotIn("virials", system.data)
 
+    def test_indented_stress_tensor_header_is_parsed(self):
+        input_text = """Geometry = GenFormat {
+2 S
+Si
+1 1 0.0 0.0 0.0
+2 1 1.0 1.0 1.0
+0.0 0.0 0.0
+5.0 0.0 0.0
+0.0 5.0 0.0
+0.0 0.0 5.0
+}
+"""
+        indented_stress = """
+  Total stress tensor
+1.0e-6 0.0 0.0
+0.0 2.0e-6 0.0
+0.0 0.0 3.0e-6
+"""
+        system = self.load(input_text, self.forces_text + indented_stress)
+        pressure_convert = dpdata.unit.PressureConversion(
+            "hartree/bohr^3", "eV/angstrom^3"
+        ).value()
+        np.testing.assert_allclose(
+            system["virials"][0],
+            np.diag([1.0e-6, 2.0e-6, 3.0e-6]) * 125.0 * pressure_convert,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

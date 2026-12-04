@@ -113,7 +113,7 @@ def parse_dftb_plus(fn_1: FileType, fn_2: FileType) -> dict[str, Any]:
             elif line.startswith("Total energy:"):
                 s = line.split()
                 energy = float(s[2])
-            elif line.startswith("Total stress tensor"):
+            elif line.lstrip().startswith("Total stress tensor"):
                 stress = np.array(
                     [[float(value) for value in next(lines).split()] for _ in range(3)]
                 )
