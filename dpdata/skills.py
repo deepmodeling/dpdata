@@ -68,7 +68,7 @@ def skills_cli(argv):
             names = sorted(
                 item.name
                 for item in root.iterdir()
-                if item.joinpath("SKILL.md").is_file()
+                if item.is_dir() and item.joinpath("SKILL.md").is_file()
             )
             print("\n".join(names))
         else:

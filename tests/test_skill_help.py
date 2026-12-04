@@ -30,3 +30,6 @@ class TestSkillHelp(unittest.TestCase):
         self.assertEqual(workflow_help("not-a-bundled-skill"), "")
         with patch("dpdata.skills._root", side_effect=ValueError("missing resources")):
             self.assertEqual(workflow_help("dpdata-cli"), "")
+            epilog = dpdata_parser().epilog
+            assert epilog is not None
+            self.assertFalse(epilog.startswith(" "))

@@ -19,12 +19,15 @@ def dpdata_parser() -> argparse.ArgumentParser:
     """
     from .skills import workflow_help
 
+    epilog_parts = [
+        workflow_help("dpdata-cli"),
+        "Discover other guides: dpdata skills list.",
+        "To convert a file named skills, use ./skills or -- skills.",
+    ]
     parser = argparse.ArgumentParser(
         description="dpdata: Manipulating multiple atomic simulation data formats",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        epilog=workflow_help("dpdata-cli")
-        + " Discover other guides: dpdata skills list. "
-        "To convert a file named skills, use ./skills or -- skills.",
+        epilog=" ".join(part for part in epilog_parts if part),
     )
 
     parser.add_argument("from_file", type=str, help="read data from a file")

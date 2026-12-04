@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -90,3 +92,47 @@ class TestSkills(unittest.TestCase):
         ):
             skills_cli(["read", "missing"])
         self.assertEqual(error.exception.code, 2)
+
+    def test_list_ignores_top_level_files_in_zip_traversable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "skills.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr("skills/README.md", "# top-level file\n")
+                zf.writestr("skills/example/SKILL.md", "# example\n")
+            root = zipfile.Path(archive, "skills/")
+            output = io.StringIO()
+            with (
+                patch("dpdata.skills._root", return_value=root),
+                contextlib.redirect_stdout(output),
+            ):
+                skills_cli(["list"])
+            self.assertEqual(output.getvalue().splitlines(), ["example"])
+
+    def test_build_py_reports_skill_outputs(self):
+        try:
+            from setuptools.dist import Distribution
+        except ImportError:
+            self.skipTest("setuptools is not installed")
+        setup_path = Path(__file__).resolve().parents[1] / "setup.py"
+        if not setup_path.is_file():
+            self.skipTest("setup.py not available in installed environment")
+        spec = importlib.util.spec_from_file_location("dpdata_setup_test", setup_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        with patch("setuptools.setup"):
+            spec.loader.exec_module(module)
+        dist = Distribution({"name": "dpdata", "packages": []})
+        cmd = module.BuildPy(dist)
+        with tempfile.TemporaryDirectory() as build_lib:
+            cmd.build_lib = build_lib
+            cmd.ensure_finalized()
+            outputs = cmd.get_outputs(include_bytecode=False)
+            self.assertTrue(
+                any(
+                    output.endswith(
+                        str(Path("dpdata") / "_skills" / "dpdata-cli" / "SKILL.md")
+                    )
+                    for output in outputs
+                )
+            )
+            self.assertFalse(any(output.endswith(".pyc") for output in outputs))
