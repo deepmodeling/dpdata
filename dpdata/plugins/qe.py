@@ -172,5 +172,6 @@ class QECPPWMDFormat(Format):
         ) = dpdata.formats.qe.pwmd.to_system_data(file_name, begin=begin, step=step)
         if tmp_virial is not None:
             data["virials"] = tmp_virial
-        data["coords"] = dpdata.md.pbc.apply_pbc(data["coords"], data["cells"])
+        if len(data["coords"]) > 0:
+            data["coords"] = dpdata.md.pbc.apply_pbc(data["coords"], data["cells"])
         return data

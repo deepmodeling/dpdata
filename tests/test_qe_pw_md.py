@@ -348,3 +348,43 @@ H 1.0 1.0 1.0
             dpdata.formats.qe.scf.get_frames(self.prefix + ".out", begin=-1)
         with self.assertRaises(ValueError):
             dpdata.formats.qe.scf.get_frames(self.prefix + ".out", step=0)
+
+    def test_bare_unit_tokens_and_missing_forces_rejected(self):
+        bohr2ang = dpdata.formats.qe.scf.bohr2ang
+        self.assertEqual(
+            dpdata.formats.qe.scf._cell_unit("CELL_PARAMETERS bohr"), "bohr"
+        )
+        self.assertEqual(
+            dpdata.formats.qe.scf._position_unit("ATOMIC_POSITIONS crystal"), "crystal"
+        )
+        inlines = [
+            "&SYSTEM",
+            " ibrav = 0, nat = 1, ntyp = 1",
+            "/",
+            "CELL_PARAMETERS bohr",
+            " 2.0 0.0 0.0",
+            " 0.0 2.0 0.0",
+            " 0.0 0.0 2.0",
+            "ATOMIC_SPECIES",
+            "H 1.0 H.UPF",
+            "ATOMIC_POSITIONS crystal",
+            "H 0.5 0.0 0.0",
+        ]
+        cell = dpdata.formats.qe.scf.get_cell(inlines)
+        _, _, _, coords = dpdata.formats.qe.scf.get_coords(inlines, cell)
+        np.testing.assert_allclose(coords[0], [bohr2ang, 0.0, 0.0])
+
+        # Output without any complete force block must raise rather than return
+        # empty forces alongside nonempty coordinates.
+        output = self.prefix + ".noforce.out"
+        with open(self.prefix + ".noforce.in", "w") as fp:
+            with open(self.prefix + ".in") as source:
+                fp.write(source.read())
+        with open(output, "w") as fp:
+            fp.write("     Program PWSCF\n!    total energy = -1.0 Ry\n")
+        with self.assertRaisesRegex(RuntimeError, "complete labeled frame"):
+            dpdata.LabeledSystem(output, fmt="qe/pw/md")
+
+        # Empty slice selection preserves coordinate shape.
+        empty = dpdata.LabeledSystem(self.prefix + ".out", fmt="qe/pw/md", begin=10)
+        self.assertEqual(empty["coords"].shape, (0, 2, 3))

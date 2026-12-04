@@ -101,6 +101,8 @@ def get_cell(lines):
 def _cell_unit(line):
     match = re.search(r"[({]\s*([^})]+?)\s*[})]", line, re.IGNORECASE)
     if match is None:
+        match = re.search(r"CELL_PARAMETERS\s+([^\s!#]+)", line, re.IGNORECASE)
+    if match is None:
         return None
     unit = match.group(1).strip().lower()
     if unit.startswith("alat"):
@@ -177,6 +179,8 @@ def get_coords(lines, cell):
 def _position_unit(line):
     """Return the coordinate unit in an ``ATOMIC_POSITIONS`` header."""
     match = re.search(r"[({]\s*([^})]+?)\s*[})]", line, re.IGNORECASE)
+    if match is None:
+        match = re.search(r"ATOMIC_POSITIONS\s+([^\s!#]+)", line, re.IGNORECASE)
     if match is None:
         return None
     unit = match.group(1).strip().lower()
@@ -370,20 +374,22 @@ def _output_energies(lines):
 
 def _output_forces(lines, natoms):
     forces = []
+    nlines = len(lines)
     for line_idx, line in enumerate(lines):
         if "forces acting on atoms" not in line.lower():
             continue
         frame = []
-        for candidate in lines[line_idx + 1 :]:
-            if "force =" not in candidate.lower():
-                if frame and (
-                    "total force" in candidate.lower()
-                    or "atomic positions" in candidate.lower()
-                ):
+        for idx in range(line_idx + 1, nlines):
+            candidate = lines[idx]
+            lower = candidate.lower()
+            if "forces acting on atoms" in lower:
+                break
+            if "force =" not in lower:
+                if frame and ("total force" in lower or "atomic positions" in lower):
                     break
                 continue
             try:
-                values = candidate.lower().split("force =", 1)[1].split()[:3]
+                values = lower.split("force =", 1)[1].split()[:3]
                 frame.append([float(value.replace("d", "e")) for value in values])
             except (IndexError, ValueError):
                 continue
@@ -398,12 +404,13 @@ def _output_forces(lines, natoms):
 
 def _output_stresses(lines):
     stresses = []
+    nlines = len(lines)
     for line_idx, line in enumerate(lines):
         if re.search(r"total\s+stress", line, re.IGNORECASE) is None:
             continue
         frame = []
-        for candidate in lines[line_idx + 1 :]:
-            words = candidate.split()
+        for idx in range(line_idx + 1, nlines):
+            words = lines[idx].split()
             if len(words) < 6:
                 if frame:
                     break
@@ -428,8 +435,7 @@ def _output_stresses(lines):
 
 
 def _frame_count(*arrays):
-    counts = [len(array) for array in arrays if len(array)]
-    return min(counts) if counts else 0
+    return min((len(array) for array in arrays), default=0)
 
 
 def get_frames(fname, begin=0, step=1):
