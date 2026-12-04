@@ -74,7 +74,10 @@ class System:
 
     Restrictions:
         - `d_example['orig']` is always [0, 0, 0]
-        - `d_example['cells'][ii]` is always lower triangular (lammps cell tensor convention)
+        - `d_example['cells'][ii]` is lower triangular (the LAMMPS cell tensor
+          convention) when `rot_lower_triangular` is enabled. Set
+          `rot_lower_triangular=False` while loading to preserve the source
+          cell orientation.
 
     Attributes
     ----------
@@ -108,6 +111,7 @@ class System:
         step: int = 1,
         data: dict[str, Any] | None = None,
         convergence_check: bool = True,
+        rot_lower_triangular: bool = True,
         **kwargs,
     ):
         """Constructor.
@@ -180,6 +184,9 @@ class System:
             The raw data of System class.
         convergence_check : boolean
             Whether to request a convergence check.
+        rot_lower_triangular : boolean
+            Whether to apply the registered ``rot_lower_triangular`` post
+            function after loading. The default is ``True``.
         **kwargs : dict
             other parameters
         """
@@ -197,15 +204,19 @@ class System:
             return
         if file_name is None:
             return
-        self.from_fmt(
-            file_name,
-            fmt,
-            type_map=type_map,
-            begin=begin,
-            step=step,
-            convergence_check=convergence_check,
+        load_kwargs = {
+            "type_map": type_map,
+            "begin": begin,
+            "step": step,
+            "convergence_check": convergence_check,
             **kwargs,
-        )
+        }
+        # The default keeps the historical post-processing behavior. Only
+        # pass an explicit opt-out to format readers; this avoids adding a
+        # control-only keyword to third-party readers that do not accept it.
+        if not rot_lower_triangular:
+            load_kwargs["rot_lower_triangular"] = False
+        self.from_fmt(file_name, fmt, **load_kwargs)
 
         if type_map is not None:
             self.apply_type_map(type_map)
@@ -236,7 +247,29 @@ class System:
             fmt = os.path.basename(file_name).split(".")[-1].lower()
         return self.from_fmt_obj(load_format(fmt), file_name, **kwargs)
 
+    def _get_post_func_controls(
+        self, from_method: Any, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Remove registered post-function controls from format arguments."""
+        controls = {}
+        for post_f in getattr(from_method, "post_func", ()):
+            if post_f in kwargs:
+                controls[post_f] = kwargs.pop(post_f)
+        return controls
+
+    def _apply_post_funcs(self, from_method: Any, controls: dict[str, Any]):
+        """Run registered post functions unless explicitly disabled.
+
+        A post function can be disabled by passing a false value under its
+        registered name. This keeps format-specific post-processing opt-out
+        while retaining the existing default behavior.
+        """
+        for post_f in getattr(from_method, "post_func", ()):
+            if controls.get(post_f, True):
+                self.post_funcs.get_plugin(post_f)(self)
+
     def from_fmt_obj(self, fmtobj: Format, file_name: Any, **kwargs: Any):
+        post_func_controls = self._get_post_func_controls(fmtobj.from_system, kwargs)
         data = fmtobj.from_system(file_name, **kwargs)
         if data:
             if isinstance(data, (list, tuple)):
@@ -245,9 +278,7 @@ class System:
             else:
                 self.data = {**self.data, **data}
                 self.check_data()
-            if hasattr(fmtobj.from_system, "post_func"):
-                for post_f in fmtobj.from_system.post_func:  # type: ignore
-                    self.post_funcs.get_plugin(post_f)(self)
+            self._apply_post_funcs(fmtobj.from_system, post_func_controls)
         return self
 
     def to(self, fmt: str, *args: Any, **kwargs: Any) -> System:
@@ -332,10 +363,13 @@ class System:
         return self.__class__.from_dict({"data": self_copy.data})
 
     def dump(self, filename: str, indent: int = 4):
-        """Dump .json or .yaml file."""
-        from monty.serialization import dumpfn
+        """Dump a JSON, YAML, or MessagePack file."""
+        from dpdata.serialization import _detect_format, dumpfn
 
-        dumpfn(self.as_dict(), filename, indent=indent)
+        if _detect_format(filename) == "mpk":
+            dumpfn(self.as_dict(), filename)
+        else:
+            dumpfn(self.as_dict(), filename, indent=indent)
 
     def map_atom_types(
         self, type_map: dict[str, int] | list[str] | None = None
@@ -379,20 +413,18 @@ class System:
 
     @staticmethod
     def load(filename: str):
-        """Rebuild System obj. from .json or .yaml file."""
-        from monty.serialization import loadfn
+        """Rebuild a System object from a JSON, YAML, or MessagePack file."""
+        from dpdata.serialization import loadfn
 
         return loadfn(filename)
 
     @classmethod
     def from_dict(cls, data: dict):
         """Construct a System instance from a data dict."""
-        from monty.serialization import MontyDecoder  # type: ignore
+        from dpdata.serialization import process_decoded
 
         decoded = {
-            k: MontyDecoder().process_decoded(v)
-            for k, v in data.items()
-            if not k.startswith("@")
+            k: process_decoded(v) for k, v in data.items() if not k.startswith("@")
         }
         return cls(**decoded)
 
@@ -461,10 +493,20 @@ class System:
                     slice(None) for _ in self.data[tt.name].shape
                 ]
                 new_shape[axis_nframes] = f_idx
-                tmp.data[tt.name] = self.data[tt.name][tuple(new_shape)]
+                # Advanced indexing already produces an independent array.
+                # Copy only slice results that still share storage, avoiding a
+                # second full memcpy for permutations and index lists.
+                source = self.data[tt.name]
+                selected = source[tuple(new_shape)]
+                if np.shares_memory(selected, source):
+                    selected = selected.copy()
+                tmp.data[tt.name] = selected
             else:
-                # keep the original data
-                tmp.data[tt.name] = self.data[tt.name]
+                # Frame-independent values (atom names/types, ``orig``, and
+                # optional metadata) are usually lists or arrays.  Copy them
+                # as well as frame data so editing a slice can never mutate
+                # the source system through a shared mutable object.
+                tmp.data[tt.name] = deepcopy(self.data[tt.name])
         return tmp
 
     def append(self, system: System) -> bool:
@@ -527,7 +569,9 @@ class System:
         return True
 
     def convert_to_mixed_type(self, type_map: list[str] | None = None):
-        """Convert the data dict to mixed type format structure, in order to append systems
+        """Convert the data dictionary to the mixed-type structure.
+
+        This allows appending systems
         with different formula but the same number of atoms. Change the 'atom_names' to
         one placeholder type 'MIXED_TOKEN' and add 'real_atom_types' to store the real type
         vectors according to the given type_map.
@@ -553,7 +597,9 @@ class System:
         self.data["atom_names"] = ["MIXED_TOKEN"]
 
     def sort_atom_names(self, type_map: list[str] | None = None):
-        """Sort atom_names of the system and reorder atom_numbs and atom_types accoarding
+        """Sort atom names and reorder the related type data.
+
+        Reorder atom_numbs and atom_types according
         to atom_names. If type_map is not given, atom_names will be sorted by
         alphabetical order. If type_map is given, atom_names will be type_map.
 
@@ -565,7 +611,9 @@ class System:
         self.data = sort_atom_names(self.data, type_map=type_map)
 
     def check_type_map(self, type_map: list[str] | None):
-        """Assign atom_names to type_map if type_map is given and different from
+        """Apply a type map when it differs from the current atom names.
+
+        Assign atom_names to type_map if type_map is given and different from
         atom_names.
 
         Parameters
@@ -577,7 +625,9 @@ class System:
             self.sort_atom_names(type_map=type_map)
 
     def apply_type_map(self, type_map: list[str]):
-        """Customize the element symbol order and  it should maintain order
+        """Customize the element-symbol order.
+
+        The selected order should remain
         consistency in dpgen or deepmd-kit. It is especially recommended
         for multiple complexsystems with multiple elements.
 
@@ -628,6 +678,7 @@ class System:
     @property
     def uniq_formula(self) -> str:
         """Return the uniq_formula of this system.
+
         The uniq_formula sort the elements in formula by names.
         Systems with the same uniq_formula can be append together.
         """
@@ -642,8 +693,9 @@ class System:
 
     @property
     def short_formula(self) -> str:
-        """Return the short formula of this system. Elements with zero number
-        will be removed.
+        """Return the short formula of this system.
+
+        Elements with zero number will be removed.
         """
         return "".join(
             [
@@ -662,8 +714,9 @@ class System:
 
     @property
     def short_name(self) -> str:
-        """Return the short name of this system (no more than 255 bytes), in
-        the following order:
+        """Return the short name of this system, limited to 255 bytes.
+
+        Candidate names are tried in the following order:
             - formula
             - short_formula
             - formula_hash.
@@ -695,7 +748,9 @@ class System:
 
     @post_funcs.register("remove_pbc")
     def remove_pbc(self, protect_layer: int = 9):
-        """This method does NOT delete the definition of the cells, it
+        """Remove periodicity while retaining an enclosing cell.
+
+        This method does NOT delete the definition of the cells, it
         (1) revises the cell to a cubic cell and ensures that the cell
         boundary to any atom in the system is no less than `protect_layer`
         (2) translates the system such that the center-of-geometry of the system
@@ -747,7 +802,8 @@ class System:
         self.data = add_atom_names(self.data, atom_names)
 
     def replicate(self, ncopy: list[int] | tuple[int, int, int]):
-        """Replicate the each frame  in the system in 3 dimensions.
+        """Replicate each frame in three dimensions.
+
         Each frame in the system will become a supercell.
 
         Parameters
@@ -853,6 +909,7 @@ class System:
         atom_pert_prob: float = 1.0,
     ):
         """Perturb each frame in the system randomly.
+
         The cell will be deformed randomly, and atoms will be displaced by a random distance in random direction.
 
         Parameters
@@ -1036,6 +1093,7 @@ class System:
 
     def remove_atom_names(self, atom_names: str | list[str]):
         """Remove atom names and all such atoms.
+
         For example, you may not remove EP atoms in TIP4P/Ew water, which
         is not a real atom.
         """
@@ -1230,6 +1288,9 @@ class LabeledSystem(System):
     post_funcs = Plugin() + System.post_funcs
 
     def from_fmt_obj(self, fmtobj, file_name, **kwargs):
+        post_func_controls = self._get_post_func_controls(
+            fmtobj.from_labeled_system, kwargs
+        )
         data = fmtobj.from_labeled_system(file_name, **kwargs)
         if data:
             if isinstance(data, (list, tuple)):
@@ -1238,9 +1299,7 @@ class LabeledSystem(System):
             else:
                 self.data = {**self.data, **data}
                 self.check_data()
-            if hasattr(fmtobj.from_labeled_system, "post_func"):
-                for post_f in fmtobj.from_labeled_system.post_func:  # type: ignore
-                    self.post_funcs.get_plugin(post_f)(self)
+            self._apply_post_funcs(fmtobj.from_labeled_system, post_func_controls)
         return self
 
     def to_fmt_obj(self, fmtobj, *args, **kwargs):
@@ -1298,6 +1357,7 @@ class LabeledSystem(System):
 
     def correction(self, hl_sys: LabeledSystem) -> LabeledSystem:
         """Get energy and force correction between self and a high-level LabeledSystem.
+
         The self's coordinates will be kept, but energy and forces will be replaced by
         the correction between these two systems.
 
@@ -1370,7 +1430,9 @@ class MultiSystems:
     """A set containing several systems."""
 
     def __init__(self, *systems, type_map=None):
-        """Parameters
+        """Initialize a collection of systems.
+
+        Parameters
         ----------
         *systems : System
             The systems contained
@@ -1389,16 +1451,17 @@ class MultiSystems:
     def from_fmt_obj(
         self, fmtobj: Format, directory, labeled: bool = True, **kwargs: Any
     ):
-        if not isinstance(fmtobj, dpdata.plugins.deepmd.DeePMDMixedFormat):
-            for dd in fmtobj.from_multi_systems(directory, **kwargs):
-                if labeled:
-                    system = LabeledSystem().from_fmt_obj(fmtobj, dd, **kwargs)
-                else:
-                    system = System().from_fmt_obj(fmtobj, dd, **kwargs)
-                system.sort_atom_names()
-                self.append(system)
-            return self
-        else:
+        try:
+            if not isinstance(fmtobj, dpdata.plugins.deepmd.DeePMDMixedFormat):
+                for dd in fmtobj.from_multi_systems(directory, **kwargs):
+                    if labeled:
+                        system = LabeledSystem().from_fmt_obj(fmtobj, dd, **kwargs)
+                    else:
+                        system = System().from_fmt_obj(fmtobj, dd, **kwargs)
+                    system.sort_atom_names()
+                    self.append(system)
+                return self
+
             system_list = []
             for dd in fmtobj.from_multi_systems(directory, **kwargs):
                 if labeled:
@@ -1411,6 +1474,16 @@ class MultiSystems:
                         system_list.append(System(data=data_item, **kwargs))
             self.append(*system_list)
             return self
+        except DataError as exc:
+            if (
+                labeled
+                and isinstance(fmtobj, dpdata.plugins.deepmd.DeePMDMixedFormat)
+                and str(exc) == "energies not found in data"
+            ):
+                raise DataError(
+                    f"{exc}. For coordinate-only mixed datasets, pass labeled=False."
+                ) from exc
+            raise
 
     def to_fmt_obj(self, fmtobj: Format, directory, *args: Any, **kwargs: Any):
         if not isinstance(fmtobj, dpdata.plugins.deepmd.DeePMDMixedFormat):
@@ -1481,9 +1554,32 @@ class MultiSystems:
         raise RuntimeError("Unspported data structure")
 
     @classmethod
-    def from_file(cls, file_name, fmt: str, **kwargs: Any):
+    def from_file(
+        cls, file_name, fmt: str, *, labeled: bool = True, **kwargs: Any
+    ) -> MultiSystems:
+        """Load multiple systems from a file or directory.
+
+        Parameters
+        ----------
+        file_name
+            Source accepted by the selected format backend.
+        fmt : str
+            Format identifier, such as ``"deepmd/npy/mixed"``.
+        labeled : bool, default=True
+            Load :class:`LabeledSystem` objects when true. Set this to false for
+            coordinate-only data that does not contain energies or forces.
+        **kwargs
+            Additional arguments forwarded to the format backend.
+
+        Returns
+        -------
+        MultiSystems
+            Systems reconstructed from the source.
+        """
         multi_systems = cls()
-        multi_systems.load_systems_from_file(file_name=file_name, fmt=fmt, **kwargs)
+        multi_systems.load_systems_from_file(
+            file_name=file_name, fmt=fmt, labeled=labeled, **kwargs
+        )
         return multi_systems
 
     @classmethod
@@ -1506,10 +1602,22 @@ class MultiSystems:
             )
         return multi_systems
 
-    def load_systems_from_file(self, file_name=None, fmt: str | None = None, **kwargs):
+    def load_systems_from_file(
+        self,
+        file_name=None,
+        fmt: str | None = None,
+        *,
+        labeled: bool = True,
+        **kwargs,
+    ):
+        """Load systems into this collection.
+
+        ``labeled=False`` selects regular :class:`System` objects, which is
+        required for DeepMD datasets that omit label arrays.
+        """
         assert fmt is not None
         fmt = fmt.lower()
-        return self.from_fmt_obj(load_format(fmt), file_name, **kwargs)
+        return self.from_fmt_obj(load_format(fmt), file_name, labeled=labeled, **kwargs)
 
     def get_nframes(self) -> int:
         """Returns number of frames in all systems."""
@@ -1656,6 +1764,7 @@ class MultiSystems:
 
     def correction(self, hl_sys: MultiSystems) -> MultiSystems:
         """Get energy and force correction between self (assumed low-level) and a high-level MultiSystems.
+
         The self's coordinates will be kept, but energy and forces will be replaced by
         the correction between these two systems.
 
@@ -1769,8 +1878,10 @@ def get_cls_name(cls: type[Any]) -> str:
 
 
 def add_format_methods():
-    """Add format methods to System, LabeledSystem, and MultiSystems; add data types
-    to System and LabeledSystem.
+    """Add registered format methods and data types to the System classes.
+
+    This updates System, LabeledSystem, and MultiSystems with convenience
+    methods and adds registered data types to System and LabeledSystem.
 
     Notes
     -----
