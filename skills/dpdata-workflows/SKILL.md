@@ -1,3 +1,10 @@
+---
+name: dpdata-workflows
+description: Route dpdata user requests to the right workflow skill (dpdata-convert, dpdata-inspect, or dpdata-extend) based on intent and data-contract requirements.
+metadata:
+  repository: https://github.com/deepmodeling/dpdata
+---
+
 # dpdata workflow routing
 
 Use this page to choose the smallest dpdata skill that matches the user's
