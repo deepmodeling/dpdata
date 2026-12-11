@@ -119,25 +119,29 @@ def analyze(fname, type_idx_zero=False, begin=0, step=1, convergence_check=True)
     all_ener = []
     all_forc = []
     all_strs = []
+    eles = None
+    types = None
+    nelm = None
     cc = 0
-    if convergence_check:
-        tree = ET.parse(fname)
-        root = tree.getroot()
-        parameters = root.find(".//parameters")
-        nelm = parameters.find(".//i[@name='NELM']")
-        # will check convergence
-        nelm = int(nelm.text)
-    else:
-        # not checking convergence
-        nelm = None
     try:
         for event, elem in ET.iterparse(fname):
+            # Read NELM from <parameters> during the single streaming pass so
+            # truncated/interrupted vasprun.xml files still recover completed
+            # frames when convergence_check=True.
+            if convergence_check and nelm is None and elem.tag == "parameters":
+                nelm_elem = elem.find(".//i[@name='NELM']")
+                if nelm_elem is not None and nelm_elem.text is not None:
+                    nelm = int(nelm_elem.text)
             if elem.tag == "atominfo":
                 eles, types = analyze_atominfo(elem)
                 types = np.array(types, dtype=int)
                 if type_idx_zero:
                     types = types - 1
             if elem.tag == "calculation":
+                if convergence_check and nelm is None:
+                    raise ValueError(
+                        "cannot find NELM in vasprun.xml parameters for convergence check"
+                    )
                 posi, cell, ener, forc, strs, is_converged = analyze_calculation(
                     elem, nelm
                 )
@@ -156,15 +160,10 @@ def analyze(fname, type_idx_zero=False, begin=0, step=1, convergence_check=True)
                         all_strs.append(strs)
                 cc += 1
     except ET.ParseError:
-        return (
-            eles,
-            types,
-            np.array(all_cell),
-            np.array(all_posi),
-            np.array(all_ener),
-            np.array(all_forc),
-            np.array(all_strs),
-        )
+        if eles is None or types is None:
+            raise
+    if eles is None or types is None:
+        raise ValueError("cannot find atominfo in vasprun.xml")
     return (
         eles,
         types,
