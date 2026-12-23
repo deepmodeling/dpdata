@@ -108,6 +108,13 @@ def get_coordtype_and_scalefactor(keys):
             return lmp_coor_type[k], sf[k], uw[k]
 
 
+def _image_indices(keys, unwrap, already_unwrapped):
+    image_keys = ("ix", "iy", "iz")
+    if unwrap and not already_unwrapped and all(key in keys for key in image_keys):
+        return [keys.index(key) - 2 for key in image_keys]
+    return []
+
+
 def safe_get_posi(lines, cell, orig=np.zeros(3), unwrap=False):
     blk, head = _get_block(lines, "ATOMS")
     keys = head.split()
@@ -118,10 +125,7 @@ def safe_get_posi(lines, cell, orig=np.zeros(3), unwrap=False):
     xidx = keys.index(coordtype[0]) - 2
     yidx = keys.index(coordtype[1]) - 2
     zidx = keys.index(coordtype[2]) - 2
-    image_keys = ("ix", "iy", "iz")
-    image_idx = []
-    if unwrap and not uw and all(key in keys for key in image_keys):
-        image_idx = [keys.index(key) - 2 for key in image_keys]
+    image_idx = _image_indices(keys, unwrap, uw)
     posis = []
     for ii in blk:
         words = ii.split()
@@ -412,7 +416,7 @@ def get_spin(lines, spin_keys):
         return None
 
 
-def _atom_line_error(line, head):
+def _atom_line_error(line, head, unwrap=False):
     """Return why an ATOMS payload row is unusable, or ``None`` if valid."""
     keys = head.split()
     words = line.split()
@@ -429,13 +433,15 @@ def _atom_line_error(line, head):
     coord_tp_and_sf = get_coordtype_and_scalefactor(keys)
     if coord_tp_and_sf is None:
         return "ATOMS header does not contain atomic coordinates"
-    coordtype, _, _ = coord_tp_and_sf
+    coordtype, _, uw = coord_tp_and_sf
 
     try:
         int(words[id_idx])
         int(words[type_idx])
         for key in coordtype:
             float(words[keys.index(key) - 2])
+        for idx in _image_indices(keys, unwrap, uw):
+            int(words[idx])
     except (ValueError, IndexError):
         return f"unparsable atom line {line.strip()!r}"
     return None
@@ -456,7 +462,7 @@ def _box_line_error(line, head):
     return None
 
 
-def _describe_incomplete_frame(frame_lines):
+def _describe_incomplete_frame(frame_lines, unwrap=False):
     """Return why a dump frame is unusable, or ``None`` when it is intact.
 
     A run killed mid-write leaves a final frame whose sections are missing or
@@ -487,17 +493,17 @@ def _describe_incomplete_frame(frame_lines):
     if len(atoms_blk) != natoms:
         return f"{len(atoms_blk)} atom lines for {natoms} atoms"
     for ii in atoms_blk:
-        error = _atom_line_error(ii, head)
+        error = _atom_line_error(ii, head, unwrap=unwrap)
         if error is not None:
             return error
     return None
 
 
-def _drop_incomplete_frames(array_lines):
+def _drop_incomplete_frames(array_lines, unwrap=False):
     """Keep the intact frames, warning once per frame that is dropped."""
     kept = []
     for idx, frame_lines in enumerate(array_lines):
-        reason = _describe_incomplete_frame(frame_lines)
+        reason = _describe_incomplete_frame(frame_lines, unwrap=unwrap)
         if reason is None:
             kept.append(frame_lines)
         else:
@@ -553,7 +559,7 @@ def system_data(
         raise RuntimeError(
             "no 'ITEM: TIMESTEP' marker found; this is not a LAMMPS dump file"
         )
-    array_lines = _drop_incomplete_frames(array_lines)
+    array_lines = _drop_incomplete_frames(array_lines, unwrap=unwrap)
     if not array_lines:
         raise RuntimeError("no complete frame found in the dump file")
     lines = array_lines[0]

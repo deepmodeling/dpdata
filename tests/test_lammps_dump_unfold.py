@@ -38,6 +38,29 @@ class TestDumpUnwrap(unittest.TestCase, TestPOSCARoh):
 
 
 class TestDumpImageFlags(unittest.TestCase):
+    def test_incomplete_image_flag(self):
+        frame = """ITEM: TIMESTEP
+0
+ITEM: NUMBER OF ATOMS
+1
+ITEM: BOX BOUNDS pp pp pp
+0 4
+0 4
+0 4
+ITEM: ATOMS id type xs ys zs ix iy iz
+1 1 .25 .5 .75 0 0 {}
+"""
+        dump = frame.format(1) + frame.format("-")
+        with self.assertWarnsRegex(UserWarning, "incomplete frame 1 .*unparsable atom"):
+            system = dpdata.System(StringIO(dump), fmt="lammps/dump", unwrap=True)
+        np.testing.assert_allclose(system["coords"], [[[1, 2, 7]]])
+
+        wrapped = dpdata.System(StringIO(dump), fmt="lammps/dump")
+        self.assertEqual(wrapped.get_nframes(), 2)
+        explicit = dump.replace("xs ys zs", "xsu ysu zsu")
+        system = dpdata.System(StringIO(explicit), fmt="lammps/dump", unwrap=True)
+        self.assertEqual(system.get_nframes(), 2)
+
     def test_triclinic_images(self):
         # Cell vectors (8, 0, 0), (2, 6, 0), (-1, 1, 4), origin (-2, -3, -1).
         for columns, first, second in [
