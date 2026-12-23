@@ -157,6 +157,8 @@ Formats may be updated. For the complete and latest list, see:
 | `gromacs/gro` / `gro`                                               | GROMACS gro file      |
 | `siesta/output`                                                     | SIESTA output         |
 | `siesta/aimd_output`                                                | SIESTA AIMD output    |
+| `rmg/log`                                                           | RMG log file          |
+| `rmg/input`                                                         | RMG input file        |
 | `pwmat/output` / `pwmat/mlmd` / `pwmat/movement`                    | PWmat output          |
 | `pwmat/final.config` / `pwmat/atom.config`                          | PWmat config          |
 | `orca/spout`                                                        | ORCA output           |

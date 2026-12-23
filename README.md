@@ -133,7 +133,7 @@ dpdata is designed to sit between the tools already used in computational
 chemistry and materials science. Built-in formats include, among others:
 
 - **Electronic structure and quantum chemistry:** VASP, ABACUS, Quantum
-  ESPRESSO, Gaussian, CP2K, ORCA, FHI-aims, SIESTA, OpenMX, and DFTB+.
+  ESPRESSO, Gaussian, CP2K, ORCA, FHI-aims, SIESTA, OpenMX, RMG, and DFTB+.
 - **Molecular dynamics:** LAMMPS and GROMACS.
 - **Atomistic ML and data:** DeePMD-kit formats, LMDB datasets, ASE, and
   pymatgen-compatible structures.
