@@ -118,6 +118,10 @@ def safe_get_posi(lines, cell, orig=np.zeros(3), unwrap=False):
     xidx = keys.index(coordtype[0]) - 2
     yidx = keys.index(coordtype[1]) - 2
     zidx = keys.index(coordtype[2]) - 2
+    image_keys = ("ix", "iy", "iz")
+    image_idx = []
+    if unwrap and not uw and all(key in keys for key in image_keys):
+        image_idx = [keys.index(key) - 2 for key in image_keys]
     posis = []
     for ii in blk:
         words = ii.split()
@@ -129,12 +133,18 @@ def safe_get_posi(lines, cell, orig=np.zeros(3), unwrap=False):
                 float(words[zidx]),
             ]
         )
+        if image_idx:
+            posis[-1].extend(int(words[i]) for i in image_idx)
     posis.sort()
-    posis = np.array(posis)[:, 1:4]
+    atoms = np.array(posis)
+    posis = atoms[:, 1:4]
     if not sf:
         posis = (posis - orig) @ np.linalg.inv(
             cell
         )  # Convert to scaled coordinates for unscaled coordinates
+    if image_idx:
+        # Image flags count translations along the (possibly tilted) cell vectors.
+        return (posis + atoms[:, 4:]) @ cell
     if uw and unwrap:
         return (
             posis @ cell
