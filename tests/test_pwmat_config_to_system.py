@@ -7,6 +7,7 @@ import numpy as np
 from pwmat.config_ref_ch4 import Testconfigch4
 
 import dpdata
+from dpdata.formats.pwmat.atomconfig import to_system_data
 
 
 class Testconfig(unittest.TestCase, Testconfigch4):
@@ -32,6 +33,28 @@ class TestpwmatconfigTypeMap(unittest.TestCase):
         self.e_places = 6
         self.f_places = 6
         self.v_places = 6
+
+
+class TestpwmatconfigUnsortedSpecies(unittest.TestCase):
+    def test_species_follow_coordinates(self):
+        # atoms are not ordered by atomic number in the file
+        lines = [
+            "3",
+            "LATTICE",
+            "10.0 0.0 0.0",
+            "0.0 10.0 0.0",
+            "0.0 0.0 10.0",
+            "POSITION",
+            "8 0.1 0.1 0.1 1 1 1",
+            "1 0.2 0.2 0.2 1 1 1",
+            "6 0.3 0.3 0.3 1 1 1",
+        ]
+        data = to_system_data(lines)
+        self.assertEqual(data["atom_names"], ["H", "C", "O"])
+        self.assertEqual(data["atom_numbs"], [1, 1, 1])
+        np.testing.assert_allclose(
+            data["coords"][0], [[2.0, 2.0, 2.0], [3.0, 3.0, 3.0], [1.0, 1.0, 1.0]]
+        )
 
 
 if __name__ == "__main__":
