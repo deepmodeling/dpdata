@@ -21,12 +21,10 @@ def _to_system_data_lower(lines):
     atom_numbs = []
     for idx, ii in enumerate(lines):
         if "Position" in ii or "POSITION" in ii or "position" in ii:
-            for kk in range(idx + 1, idx + 1 + natoms):
-                min = kk
-                for jj in range(kk + 1, idx + 1 + natoms):
-                    if int(lines[jj].split()[0]) < int(lines[min].split()[0]):
-                        min = jj
-                        lines[min], lines[kk] = lines[kk], lines[min]
+            # sort the atoms by atomic number, keeping the order within a species
+            lines[idx + 1 : idx + 1 + natoms] = sorted(
+                lines[idx + 1 : idx + 1 + natoms], key=lambda x: int(x.split()[0])
+            )
             for gg in range(idx + 1, idx + 1 + natoms):
                 tmpv = [float(jj) for jj in lines[gg].split()[1:4]]
                 tmpv = np.matmul(np.array(tmpv), system["cells"][0])
@@ -86,12 +84,7 @@ def from_system_data(system, f_idx=0, skip_zeros=True):
         # frame zero is only valid for a fixed-cell trajectory.
         ii = np.matmul(ii, np.linalg.inv(system["cells"][f_idx]))
         posi_list.append("%d %15.10f %15.10f %15.10f 1 1 1" % (jj, ii[0], ii[1], ii[2]))  # noqa: UP031
-    for kk in range(len(posi_list)):
-        min = kk
-        for jj in range(kk, len(posi_list)):
-            if int(posi_list[jj].split()[0]) < int(posi_list[min].split()[0]):
-                min = jj
-                posi_list[min], posi_list[kk] = posi_list[kk], posi_list[min]
+    posi_list.sort(key=lambda x: int(x.split()[0]))
     posi_list.append("")
     ret += "\n".join(posi_list)
     return ret

@@ -73,5 +73,19 @@ class TestAtomconfigFrameCell(unittest.TestCase):
         self.assertIn("0.5000000000    0.0000000000    0.0000000000", output)
 
 
+class TestAtomconfigSortedByAtomicNumber(unittest.TestCase):
+    def test_dump_sorted_by_atomic_number(self):
+        system = {
+            "atom_names": ["O", "H", "C"],
+            "atom_numbs": [2, 4, 1],
+            "atom_types": np.array([1, 0, 1, 2, 0, 1, 1]),
+            "cells": np.array([np.eye(3) * 10.0]),
+            "coords": np.arange(21, dtype=float).reshape(1, 7, 3) / 5,
+        }
+        lines = from_system_data(system).splitlines()
+        numbers = [int(line.split()[0]) for line in lines[6:]]
+        self.assertEqual(numbers, [1, 1, 1, 1, 6, 8, 8])
+
+
 if __name__ == "__main__":
     unittest.main()
