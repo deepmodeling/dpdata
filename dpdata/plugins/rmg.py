@@ -25,6 +25,10 @@ class RMGLogFormat(Format):
 
     RMG prints the input lattice vectors with a limited number of digits. The
     lost digits are recovered from the cell volume for cubic cells only.
+
+    RMG prints the positions and forces of variable-cell calculations in the
+    input cell, or, if it was built before October 2020, in the current cell. The
+    build date in the log decides how they are read.
     """
 
     @Format.post("rot_lower_triangular")

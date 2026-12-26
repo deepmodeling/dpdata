@@ -98,6 +98,41 @@ class TestRMGInput(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot be overridden"):
             self.write(a_length=10.0)
 
+    def test_kpoints(self):
+        rows = [[0, 0, 0, 1], [0.5, 0, 0, 3]]
+        for value in (rows, np.array(rows), "0 0 0 1\n0.5 0 0 3\n"):
+            with self.subTest(value=value):
+                options = self.write(kpoints=value)
+                lines = options["kpoints"].splitlines()
+                self.assertEqual(len(lines), 2)
+                np.testing.assert_allclose(
+                    np.array([line.split() for line in lines], dtype=float), rows
+                )
+                self.assertEqual(options["kpoint_mesh"], "0 0 0")
+                self.assertEqual(options["use_symmetry"], "0")
+        self.assertEqual(
+            self.write(kpoints=[0, 0, 0.5])["kpoints"].split(), ["0.0", "0.0", "0.5"]
+        )
+        options = self.write(
+            kpoints=rows, calculation_mode="Band Structure Only", kpoint_mesh=[2, 2, 2]
+        )
+        self.assertEqual(options["kpoint_mesh"], "2 2 2")
+
+    def test_invalid_kpoints(self):
+        rows = [[0, 0, 0], [0.5, 0, 0]]
+        for kwargs in (
+            {"kpoints": [[0, 0], [0.5, 0]]},
+            {"kpoints": "0 0 0 1 0.5 0 0 3"},
+            {"kpoints": "0 0 x"},
+            {"kpoints": ""},
+            {"kpoints": [0, 0, np.nan]},
+            {"kpoints": rows, "kpoint_mesh": [2, 2, 2]},
+            {"kpoints": rows, "use_symmetry": True},
+            {"kpoints": rows, "use_symmetry": 2},
+        ):
+            with self.subTest(**kwargs), self.assertRaises(ValueError):
+                self.write(**kwargs)
+
     def test_frame_idx(self):
         frame = make_system(self.cell * 1.1, self.frac)
         self.system.append(frame)
@@ -131,6 +166,8 @@ class TestRMGInput(unittest.TestCase):
             {"init_spin": [0.1]},
             {"init_spin": {"Fe": 0.1}},
             {"init_spin": [0.6, 0.0]},
+            {"init_spin": [np.nan, 0.0]},
+            {"noncollinear": True, "init_spin": {"Ni": (0.1, np.inf, 0)}},
             {"noncollinear": True, "init_spin": [0.1, 0.1]},
         ):
             with self.subTest(**kwargs), self.assertRaises(ValueError):

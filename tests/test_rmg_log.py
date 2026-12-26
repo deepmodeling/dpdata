@@ -280,6 +280,41 @@ class TestRMGFrameSelection(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not recorded"):
             self.load()
 
+    def write_variable_cell(self, header, cell="7.0"):
+        lattice = "".join(
+            f" lattice a{ii}: "
+            + " ".join(cell if ii == jj else "0.0" for jj in range(3))
+            + "\n"
+            for ii in range(3)
+        )
+        with open(self.file_name, "w") as fp:
+            fp.write(header + HEADER.format(calc_type="Structure Optimization."))
+            fp.write(block(3.5, 0.1) + lattice)
+            fp.write(block(3.5, 0.1, volume=float(cell) ** 3 * BOHR**3 / 2))
+
+    def test_variable_cell_convention(self):
+        scale = 7.0 / 7.8811
+        for header, factor in (
+            ("Build Date:        Jul 31 2020  09:17:56\n", 1.0),
+            ("Build Date:        Sep  9 2020  09:17:56\n", 1.0),
+            ("Build Date:        Oct  2 2025  17:13:07\n", scale),
+            ("    bfgs: New volume      =   343.000000\n", scale),
+        ):
+            with self.subTest(header=header):
+                self.write_variable_cell(header)
+                data = self.load().data
+                np.testing.assert_allclose(data["cells"][1], np.eye(3) * 7.0 * BOHR)
+                np.testing.assert_allclose(data["coords"][1, 1, 0], 3.5 * factor * BOHR)
+                np.testing.assert_allclose(
+                    data["forces"][1, 1, 0], 0.1 * factor * HARTREE / BOHR
+                )
+
+    def test_unknown_variable_cell_convention(self):
+        self.write_variable_cell("")
+        for cls in (dpdata.System, dpdata.LabeledSystem):
+            with self.assertRaisesRegex(RuntimeError, "no build date"):
+                cls(self.file_name, fmt="rmg/log")
+
     def test_not_rmg(self):
         with open(self.file_name, "w") as fp:
             fp.write("something else\n")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import warnings
 from dataclasses import dataclass
+from datetime import date, datetime
 
 import numpy as np
 
@@ -36,6 +37,11 @@ _NATOMS_RE = re.compile(r"Number of ions:\s+(\d+)")
 _CALC_TYPE_RE = re.compile(r"Calculation type:\s+(.*\S)")
 _BASIS_RE = re.compile(r"[XYZ] Basis Vector:\s+(\S+)\s+(\S+)\s+(\S+)\s+a0")
 _LATTICE_RE = re.compile(r"^\s*lattice a([012]):\s+(\S+)\s+(\S+)\s+(\S+)")
+_BUILD_DATE_RE = re.compile(r"Build Date:\s+(\w{3}\s+\d+\s+\d{4})")
+
+# Since this day (RMG commit 90103c210), positions and forces are printed in the
+# input cell. Before, they were printed in the current cell.
+_INPUT_CELL_SINCE = date(2020, 9, 28)
 
 
 @dataclass
@@ -89,7 +95,9 @@ def _read_ion_table(lines, start, natoms):
 
 def _read_matrix(lines, start):
     try:
-        matrix = np.array([[float(x) for x in ll.split()] for ll in lines[start:][:3]])
+        matrix = np.array(
+            [[float(x) for x in ll.split()] for ll in lines[start : start + 3]]
+        )
     except ValueError:
         return None
     return matrix if matrix.shape == (3, 3) else None
@@ -112,17 +120,27 @@ def _refine_cubic_cell(cell, volume):
     return refined if np.abs(refined - cell).max() <= 6e-4 else cell
 
 
+def _parse_build_date(text):
+    try:
+        return datetime.strptime(" ".join(text.split()), "%b %d %Y").date()
+    except ValueError:
+        return None
+
+
 def _parse(file_name):
     """Parse all complete ``@ION`` tables of an RMG log.
 
     Returns
     -------
     tuple
-        Input cell in bohr, calculation type, and list of frames.
+        Input cell in bohr, calculation type, list of frames, and whether
+        positions and forces are printed in the input cell even if the cell
+        changes (None if the log does not tell).
     """
     with open(file_name) as fp:
         lines = fp.readlines()
 
+    in_input_cell = None
     natoms = None
     calc_type = ""
     basis = []
@@ -142,6 +160,13 @@ def _parse(file_name):
             basis.append([float(x) for x in match.groups()])
             if len(basis) == 3:
                 cell = np.array(basis)
+        elif in_input_cell is None and (match := _BUILD_DATE_RE.search(line)):
+            build_date = _parse_build_date(match.group(1))
+            if build_date is not None:
+                in_input_cell = build_date >= _INPUT_CELL_SINCE
+        elif in_input_cell is None and line.lstrip().startswith("bfgs:"):
+            # Only printed by versions newer than the change.
+            in_input_cell = True
         elif match := _ENERGY_RE.search(line):
             energy = float(match.group(1)) * ENERGY[match.group(2)]
         elif "stress total" in line:
@@ -187,15 +212,16 @@ def _parse(file_name):
         raise RuntimeError(f"{file_name} is not an RMG log file")
     if not frames:
         raise RuntimeError(f"no complete ionic position table found in {file_name}")
-    return np.array(basis), calc_type, frames
+    return np.array(basis), calc_type, frames, in_input_cell
 
 
-def _restore_cells(input_cell, frames, file_name):
+def _restore_cells(input_cell, frames, in_input_cell, file_name):
     """Express every frame in its actual cell.
 
-    RMG converts the printed positions and forces from crystal to Cartesian
-    coordinates with the *input* lattice vectors, even after the cell has been
-    relaxed. They are mapped back through crystal coordinates here.
+    RMG converts the current positions and forces to crystal coordinates and
+    prints them as Cartesian vectors of the *input* cell (``write_force.cpp``),
+    even after the cell has been relaxed. Both are mapped back in the same way
+    here. Versions before October 2020 print them in the current cell instead.
     """
     volume0 = frames[0].volume
     if volume0 is not None:
@@ -218,7 +244,13 @@ def _restore_cells(input_cell, frames, file_name):
                     "variable-cell relaxations"
                 )
             frame.cell = refined
-        else:
+        elif in_input_cell is None:
+            raise RuntimeError(
+                f"the cell changes in {file_name}, but the log has no build date, "
+                "which is needed to know the cell in which RMG printed the "
+                "positions and forces"
+            )
+        elif in_input_cell:
             transform = np.linalg.solve(refined, frame.cell)
             frame.coords = frame.coords @ transform
             frame.forces = frame.forces @ transform
@@ -312,9 +344,9 @@ def to_system_data(file_name, begin=0, step=1):
     dict
         Unlabeled system data.
     """
-    input_cell, _, frames = _parse(file_name)
+    input_cell, _, frames, in_input_cell = _parse(file_name)
     symbols = frames[0].symbols
-    _restore_cells(input_cell, frames, file_name)
+    _restore_cells(input_cell, frames, in_input_cell, file_name)
     return _structure_data(symbols, _drop_repeated(frames)[begin::step])
 
 
@@ -338,9 +370,9 @@ def to_labeled_system_data(file_name, begin=0, step=1, convergence_check=True):
         Labeled system data. ``virials`` is present only if RMG computed the
         stress of all returned frames.
     """
-    input_cell, calc_type, frames = _parse(file_name)
+    input_cell, calc_type, frames, in_input_cell = _parse(file_name)
     symbols = frames[0].symbols
-    _restore_cells(input_cell, frames, file_name)
+    _restore_cells(input_cell, frames, in_input_cell, file_name)
     frames = _select_labeled(calc_type, frames, file_name, convergence_check)
     frames = _drop_repeated(frames)[begin::step]
 

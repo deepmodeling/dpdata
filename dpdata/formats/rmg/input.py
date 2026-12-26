@@ -48,6 +48,39 @@ def _format_value(key, value):
     return text
 
 
+def _format_kpoints(value):
+    """Write a list of k-points with one ``kx ky kz [weight]`` row per line."""
+    if isinstance(value, str):
+        rows = [line.split() for line in value.strip().splitlines()]
+    else:
+        rows = np.atleast_2d(np.asarray(value, dtype=float)).tolist()
+    try:
+        valid = np.isfinite([[float(xx) for xx in row] for row in rows]).all()
+    except ValueError:
+        valid = False
+    if not rows or not valid or any(len(row) not in (3, 4) for row in rows):
+        raise ValueError(
+            "RMG option kpoints needs three coordinates and optionally a weight for "
+            f"each k-point, but got {value!r}"
+        )
+    return "\n" + "\n".join(" ".join(str(xx) for xx in row) for row in rows) + "\n"
+
+
+def _kpoint_options(options):
+    """Add the options without which RMG ignores or rejects ``kpoints``."""
+    if str(options.get("use_symmetry", 0)).strip().lower() not in {"0", "false"}:
+        raise ValueError("RMG cannot use symmetry with an explicit list of kpoints")
+    options = {**options, "use_symmetry": 0}
+    if str(options["calculation_mode"]).strip() != "Band Structure Only":
+        options = {"kpoint_mesh": [0, 0, 0], **options}
+        mesh = _format_value("kpoint_mesh", options["kpoint_mesh"]).split()
+        if all(int(nn) > 0 for nn in mesh):
+            raise ValueError(
+                "RMG ignores kpoints if kpoint_mesh is positive; set only one of them"
+            )
+    return options
+
+
 def _is_true(value):
     return str(value).strip().lower() in {"true", "1", "yes", "on"}
 
@@ -69,6 +102,8 @@ def _spin_columns(init_spin, symbols, noncollinear):
             f"init_spin must provide {ncol} value(s) for each of the "
             f"{len(symbols)} atoms"
         )
+    if not np.isfinite(spins).all():
+        raise ValueError("init_spin must not contain NaN or infinite values")
     spins = spins.reshape(len(symbols), ncol)
     if np.any(np.abs(spins[:, 0]) > 0.5):
         raise ValueError("RMG requires init_spin values between -0.5 and 0.5")
@@ -111,7 +146,11 @@ def make_rmg_input(data, frame_idx=0, init_spin=None, **options):
     **options : dict
         RMG input options. Booleans, sequences, and dicts are converted to the
         RMG notation. ``calculation_mode`` defaults to ``Quench Electrons``; other
-        omitted options use the default of RMG.
+        omitted options use the default of RMG. ``kpoints`` takes one row
+        ``(kx, ky, kz)`` or ``(kx, ky, kz, weight)`` per k-point and turns off
+        ``kpoint_mesh`` and ``use_symmetry``, as RMG requires. The coordinates
+        should be fractional (the default ``kpoint_units``), since dpdata and RMG
+        may rotate the cell.
 
     Returns
     -------
@@ -156,7 +195,13 @@ def make_rmg_input(data, frame_idx=0, init_spin=None, **options):
 
     lattice = _avoid_wrong_lattice_type(cell / BOHR)
     options = {"calculation_mode": "Quench Electrons", **options}
-    lines = [f'{key} = "{_format_value(key, val)}"' for key, val in options.items()]
+    if "kpoints" in options:
+        options = _kpoint_options(options)
+        options["kpoints"] = _format_kpoints(options["kpoints"])
+    lines = [
+        f'{key} = "{val if key == "kpoints" else _format_value(key, val)}"'
+        for key, val in options.items()
+    ]
     lines += [
         "",
         'bravais_lattice_type = "None"',
