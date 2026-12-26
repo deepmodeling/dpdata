@@ -1,0 +1,273 @@
+                     *    R   M   G    *
+Code Revision:     6.2.0-develop-921239af
+    Calculation type:         Structure Optimization.
+    Description:              graphite
+Lattice (Cell) Setup
+    Volume (a0^3):                238.03
+    Boundary conditions:        Periodic
+    X Basis Vector:       4.641       0.000       0.000 a0
+    Y Basis Vector:      -2.321       4.019       0.000 a0
+    Z Basis Vector:       0.000       0.000      12.760 a0
+    X Reci Vector:       0.215       0.124      -0.000 a0
+    Y Reci Vector:       0.000       0.249       0.000 a0
+    Z Reci Vector:       0.000      -0.000       0.078 a0
+    Number of ions:                          4
+    SCF Convergence criterion (potential):   1.00e-07
+    SCF Convergence criterion (energy):      1.00e-10
+ Convergence criterion reached: Energy variation (8.38e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95557248 Ha
+ stress total   in unit of kbar
+ 42.540189  -0.000000  0.000000
+ -0.000000  42.540189  0.000000
+ -0.000000  -0.000000  18.237366
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         8.81819435       -156.16322730 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.003  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.004  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.004  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.003  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0074157   -0.0000000    0.0000000
+     -0.0037078    0.0064222    0.0000000
+      0.0000000   -0.0000000    0.0011564
+
+relax: ---------- [rlx: 1/20] ----------
+    bfgs: New volume      =   242.235140
+ lattice a0:       4.67472361       0.00000000       0.00000000
+ lattice a1:      -2.33736181       4.04842941       0.00000000
+ lattice a2:       0.00000000       0.00000000      12.79954806
+ New cell volume =   242.235140
+ Convergence criterion reached: Energy variation (1.59e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95560457 Ha
+ stress total   in unit of kbar
+ -43.403232  -0.000000  -0.000000
+ -0.000000  -43.403232  0.000000
+ -0.000000  -0.000000  17.224576
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         8.97388609       -156.16344558 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.006  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.006  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+     -0.0076444   -0.0000000   -0.0000000
+      0.0038222   -0.0066203    0.0000000
+     -0.0000000   -0.0000000    0.0011080
+
+relax: ---------- [rlx: 2/20] ----------
+    bfgs: New volume      =   241.067129
+ lattice a0:       4.65910852       0.00000000       0.00000000
+ lattice a1:      -2.32955426       4.03490634       0.00000000
+ lattice a2:       0.00000000       0.00000000      12.82335635
+ New cell volume =   241.067129
+ Convergence criterion reached: Energy variation (3.77e-12) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95576114 Ha
+ stress total   in unit of kbar
+ -4.069513  -0.000000  0.000000
+ -0.000000  -4.069513  -0.000000
+ 0.000000  -0.000000  16.259124
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         8.93061573       -156.16451074 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+     -0.0007157   -0.0000000    0.0000000
+      0.0003578   -0.0006198   -0.0000000
+      0.0000000   -0.0000000    0.0010389
+
+relax: ---------- [rlx: 3/20] ----------
+    bfgs: New volume      =   241.699821
+ lattice a0:       4.65596504       0.00000000       0.00000000
+ lattice a1:      -2.32798252       4.03218400       0.00000000
+ lattice a2:       0.00000000       0.00000000      12.87437859
+ New cell volume =   241.699821
+ Convergence criterion reached: Energy variation (3.52e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95581138 Ha
+ stress total   in unit of kbar
+ 4.108782  -0.000000  -0.000000
+ -0.000000  4.108782  -0.000000
+ 0.000000  0.000000  14.530506
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         8.95405456       -156.16485246 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0007250   -0.0000000   -0.0000000
+     -0.0003625    0.0006278   -0.0000000
+     -0.0000000    0.0000000    0.0009272
+
+relax: ---------- [rlx: 4/20] ----------
+    bfgs: New volume      =   242.984484
+ lattice a0:       4.65450799       0.00000000       0.00000000
+ lattice a1:      -2.32725399       4.03092216       0.00000000
+ lattice a2:       0.00000000       0.00000000      12.95091196
+ New cell volume =   242.984484
+ Convergence criterion reached: Energy variation (2.89e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95587381 Ha
+ stress total   in unit of kbar
+ 8.003828  0.000000  -0.000000
+ -0.000000  8.003828  -0.000000
+ 0.000000  0.000000  12.140761
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         9.00164641       -156.16527723 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.009  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0014202    0.0000000   -0.0000000
+     -0.0007101    0.0012299   -0.0000000
+      0.0000000    0.0000000    0.0007742
+
+relax: ---------- [rlx: 5/20] ----------
+    bfgs: New volume      =   245.107549
+ lattice a0:       4.65421549       0.00000000       0.00000000
+ lattice a1:      -2.32710774       4.03066885       0.00000000
+ lattice a2:       0.00000000       0.00000000      13.06571200
+ New cell volume =   245.107549
+ Convergence criterion reached: Energy variation (4.32e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95594900 Ha
+ stress total   in unit of kbar
+ 8.988396  0.000000  -0.000000
+ -0.000000  8.988396  -0.000000
+ 0.000000  0.000000  8.840268
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         9.08029784       -156.16578871 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0016089    0.0000000   -0.0000000
+     -0.0008045    0.0013934   -0.0000000
+      0.0000000    0.0000000    0.0005637
+
+relax: ---------- [rlx: 6/20] ----------
+    bfgs: New volume      =   248.452915
+ lattice a0:       4.65529263       0.00000000       0.00000000
+ lattice a1:      -2.32764632       4.03160168       0.00000000
+ lattice a2:       0.00000000       0.00000000      13.23791207
+ New cell volume =   248.452915
+ Convergence criterion reached: Energy variation (3.22e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95602466 Ha
+ stress total   in unit of kbar
+ 6.589718  0.000000  0.000000
+ 0.000000  6.589718  0.000000
+ -0.000000  -0.000000  4.450552
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         9.20423086       -156.16630338 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.006  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.009  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0011954    0.0000000    0.0000000
+     -0.0005977    0.0010352    0.0000000
+     -0.0000000   -0.0000000    0.0002839
+
+relax: ---------- [rlx: 7/20] ----------
+    bfgs: New volume      =   252.017219
+ lattice a0:       4.65741357       0.00000000       0.00000000
+ lattice a1:      -2.32870678       4.03343846       0.00000000
+ lattice a2:       0.00000000       0.00000000      13.41559610
+ New cell volume =   252.017219
+ Convergence criterion reached: Energy variation (8.03e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95605659 Ha
+ stress total   in unit of kbar
+ 1.695224  0.000000  0.000000
+ 0.000000  1.695224  0.000000
+ -0.000000  -0.000000  0.671262
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         9.33627470       -156.16652059 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.010  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.009  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0003118    0.0000000    0.0000000
+     -0.0001559    0.0002700    0.0000000
+      0.0000000   -0.0000000    0.0000429
+
+relax: ---------- [rlx: 8/20] ----------
+    bfgs: New volume      =   252.696502
+ lattice a0:       4.65800477       0.00000000       0.00000000
+ lattice a1:      -2.32900238       4.03395046       0.00000000
+ lattice a2:       0.00000000       0.00000000      13.44834185
+ New cell volume =   252.696502
+ Convergence criterion reached: Energy variation (9.17e-11) is lower than threshold (1.00e-10)
+potential convergence has been achieved. stopping ...
+final total energy from eig sum =     -22.95605731 Ha
+ stress total   in unit of kbar
+ 0.313211  0.000000  -0.000000
+ 0.000000  0.313211  -0.000000
+ -0.000000  -0.000000  0.031718
+
+SUM FORCE =     0.000000000000      0.000000000000      0.000000000000
+ volume and energy per atom =         9.36143954       -156.16652551 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge  Mag       FX          FY         FZ      Movable
+@ION    1     C      0.3867642   0.6698952   3.1900000   -0.007  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    2     C      0.3867642   3.3494759   3.1900000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    3     C      0.3867642   0.6698952   9.5700000   -0.009  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+@ION    4     C      2.7073492   2.0096856   9.5700000    0.008  0.000   0.0000000   0.0000000   0.0000000  1 1 1
+ max FX       =   0.00000000 Ha/a0   (ion 1)
+ cell forces (Ha/bohr)
+      0.0000578    0.0000000   -0.0000000
+     -0.0000289    0.0000500   -0.0000000
+     -0.0000000   -0.0000000    0.0000020
+
+force convergence has been achieved. stopping ...
+        Final volume      =   252.696502

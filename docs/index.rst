@@ -245,7 +245,7 @@ chemistry and materials science.
      - Representative built-in integrations
    * - Electronic structure and quantum chemistry
      - VASP, ABACUS, Quantum ESPRESSO, Gaussian, CP2K, ORCA, FHI-aims,
-       SIESTA, OpenMX, and DFTB+
+       SIESTA, OpenMX, RMG, and DFTB+
    * - Molecular dynamics
      - LAMMPS and GROMACS
    * - Atomistic ML and data

@@ -1,0 +1,49 @@
+                     *    R   M   G    *
+Code Revision:     v5.3.0_46_gd7d714f1
+    Calculation type:         Structure Optimization.
+    Description:              CO dimer length test
+Lattice (Cell) Setup
+    Volume (a0^3):               5832.00
+    Boundary conditions:        Periodic
+    X Basis Vector:      18.000       0.000       0.000 a0
+    Y Basis Vector:       0.000      18.000       0.000 a0
+    Z Basis Vector:       0.000       0.000      18.000 a0
+    X Reci Vector:       0.056      -0.000       0.000 a0
+    Y Reci Vector:       0.000       0.056       0.000 a0
+    Z Reci Vector:       0.000      -0.000       0.056 a0
+    Number of ions:                          2
+    SCF Convergence criterion (potential):   1.00e-10
+    SCF Convergence criterion (energy):      1.00e-13
+ Convergence criterion reached: Energy variation (2.30e-14) is lower than threshold (1.00e-13)
+potential convergence has been achieved. stopping ...
+[   0  16   16       20 ] Quench.cpp: final total energy from eig sum =     -21.57005738 Ha
+ volume and energy per atom =       432.10661840       -293.47556252 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge       FX          FY         FZ      Movable
+@ION    1     C      7.9300000   9.0000000   9.0000000    0.081   -0.0009996  -0.0000000  -0.0000000  1 1 1
+@ION    2     O     10.0700000   9.0000000   9.0000000   -0.081    0.0008168   0.0000000  -0.0000000  1 1 1
+ max FX       =   0.00099956 Ha/a0   (ion 1)
+relax: ---------- [rlx: 1/100] ----------
+ Convergence criterion reached: Energy variation (5.23e-14) is lower than threshold (1.00e-13)
+potential convergence has been achieved. stopping ...
+[   1   9   25       28 ] Quench.cpp: final total energy from eig sum =     -21.57005302 Ha
+ volume and energy per atom =       432.10661840       -293.47550320 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge       FX          FY         FZ      Movable
+@ION    1     C      7.9280009   9.0000000   9.0000000    0.080    0.0031937   0.0000000  -0.0000000  1 1 1
+@ION    2     O     10.0716336   9.0000000   9.0000000   -0.080   -0.0033581   0.0000000  -0.0000000  1 1 1
+ max FX       =   0.00335809 Ha/a0   (ion 2)
+relax: ---------- [rlx: 2/100] ----------
+ Convergence criterion reached: Energy variation (4.66e-14) is lower than threshold (1.00e-13)
+potential convergence has been achieved. stopping ...
+[   2  10   35       36 ] Quench.cpp: final total energy from eig sum =     -21.57005773 Ha
+ volume and energy per atom =       432.10661840       -293.47556726 eV
+  IONIC POSITIONS [a0] AND FORCES [Ha/a0]
+  Charge analysis using: Voronoi Deformation Density
+@ION  Ion  Species       X           Y           Z       Charge       FX          FY         FZ      Movable
+@ION    1     C      7.9295670   9.0000000   9.0000000    0.079   -0.0000865   0.0000000  -0.0000000  1 1 1
+@ION    2     O     10.0703539   9.0000000   9.0000000   -0.079   -0.0000930  -0.0000000   0.0000000  1 1 1
+ max FX       =   0.00009298 Ha/a0   (ion 2)
+force convergence has been achieved. stopping ...
