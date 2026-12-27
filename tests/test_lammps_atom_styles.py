@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import unittest
 
 import numpy as np
@@ -279,6 +280,78 @@ Atoms # dipole
         system = self._load_system("dipole")
         self.assertIn("charges", system.data)
         self.assertNotIn("spins", system.data)
+
+    def _load_atoms_section(self, section: str) -> dpdata.System:
+        """Load a one-type data file with the given ``Atoms`` section."""
+        content = f"""LAMMPS data file via write_data
+
+2 atoms
+1 atom types
+
+0.0 10.0 xlo xhi
+0.0 10.0 ylo yhi
+0.0 10.0 zlo zhi
+
+{section}
+
+Velocities
+
+1 0.0 0.0 0.0
+2 0.0 0.0 0.0
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "image_flags.lmp")
+            with open(path, "w") as fp:
+                fp.write(content)
+            return dpdata.System(path, fmt="lammps/lmp", type_map=["Cu"])
+
+    def test_atomic_image_flags(self) -> None:
+        """The image flags of atomic rows are neither spins nor coordinates."""
+        for header in ("Atoms # atomic", "Atoms"):
+            with self.subTest(header=header):
+                system = self._load_atoms_section(
+                    f"{header}\n\n1 1 1.0 2.0 3.0 0 1 -2\n2 1 4.0 5.0 6.0 1 0 1"
+                )
+                self._assert_coordinates(system, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+                self.assertNotIn("spins", system.data)
+                self.assertNotIn("charges", system.data)
+
+    def test_full_image_flags_no_comment_detection(self) -> None:
+        """Full rows with image flags are not dipole rows."""
+        system = self._load_atoms_section(
+            "Atoms\n\n1 1 1 -0.5 1.0 2.0 3.0 0 1 -2\n2 1 1 0.5 4.0 5.0 6.0 1 0 1"
+        )
+        self._assert_coordinates(system, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+        self._assert_charges(system, [-0.5, 0.5])
+
+    def test_spin_image_flags(self) -> None:
+        """The magnitude of a spin is its own column, not an image flag."""
+        system = self._load_atoms_section(
+            "Atoms # spin\n\n"
+            "1 1 1.0 2.0 3.0 0.6 0.8 0.0 5.0 0 0 0\n"
+            "2 1 4.0 5.0 6.0 0.0 0.0 1.0 2.0 0 0 1"
+        )
+        np.testing.assert_allclose(
+            system["spins"][0], [[3.0, 4.0, 0.0], [0.0, 0.0, 2.0]]
+        )
+
+    def test_row_comments(self) -> None:
+        """A comment at the end of a row does not count as columns."""
+        rows = {
+            "charge": "1 1 -0.5 1.0 2.0 3.0 # Cu\n2 1 0.5 4.0 5.0 6.0 # Cu",
+            "atomic": "1 1 1.0 2.0 3.0 0 1 -2 # Cu\n2 1 4.0 5.0 6.0 1 0 1 # Cu",
+            "full": "1 1 1 -0.5 1.0 2.0 3.0 # Cu\n2 1 1 0.5 4.0 5.0 6.0 # Cu",
+        }
+        for style, section in rows.items():
+            for header in (f"Atoms # {style}", "Atoms"):
+                with self.subTest(style=style, header=header):
+                    system = self._load_atoms_section(f"{header}\n\n{section}")
+                    self._assert_coordinates(system, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+                    self.assertNotIn("spins", system.data)
+                    if style == "atomic":
+                        self.assertNotIn("charges", system.data)
+                    else:
+                        self._assert_charges(system, [-0.5, 0.5])
 
     def test_bond_style_no_comment_detection(self) -> None:
         """Test automatic detection of bond style without style comment."""
