@@ -59,6 +59,11 @@ def detect_atom_style(lines: list[str]) -> str | None:
     if atom_lines:
         first_line = atom_lines[0].split()
         num_cols = len(first_line)
+        # Rows may end with three image flags, as LAMMPS ``write_data`` writes
+        # them. No supported style has 8 or 10 columns of its own, so these
+        # counts are the atomic and full styles followed by image flags.
+        if num_cols in (8, 10):
+            num_cols -= 3
 
         # Try to match based on number of columns and content patterns
         # This is a heuristic approach
@@ -340,14 +345,17 @@ def get_spins(lines: list[str], atom_style: str = "atomic") -> np.ndarray | None
     if atom_style != "atomic":
         return None
     atom_lines = get_atoms(lines)
-    if len(atom_lines[0].split()) < 8:
+    # Spins take columns 5 to 8. Rows of 8 columns are plain atomic rows that
+    # end with the three image flags of LAMMPS ``write_data``.
+    if len(atom_lines[0].split()) < 9:
         return None
     spins_ori = []
     spins_norm = []
     for ii in atom_lines:
         iis = ii.split()
         spins_ori.append([float(jj) for jj in iis[5:8]])
-        spins_norm.append([float(iis[-1])])
+        # not the last column, which can be an image flag
+        spins_norm.append([float(iis[8])])
     return np.array(spins_ori) * np.array(spins_norm)
 
 
