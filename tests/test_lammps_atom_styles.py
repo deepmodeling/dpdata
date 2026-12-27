@@ -335,6 +335,24 @@ Velocities
             system["spins"][0], [[3.0, 4.0, 0.0], [0.0, 0.0, 2.0]]
         )
 
+    def test_row_comments(self) -> None:
+        """A comment at the end of a row does not count as columns."""
+        rows = {
+            "charge": "1 1 -0.5 1.0 2.0 3.0 # Cu\n2 1 0.5 4.0 5.0 6.0 # Cu",
+            "atomic": "1 1 1.0 2.0 3.0 0 1 -2 # Cu\n2 1 4.0 5.0 6.0 1 0 1 # Cu",
+            "full": "1 1 1 -0.5 1.0 2.0 3.0 # Cu\n2 1 1 0.5 4.0 5.0 6.0 # Cu",
+        }
+        for style, section in rows.items():
+            for header in (f"Atoms # {style}", "Atoms"):
+                with self.subTest(style=style, header=header):
+                    system = self._load_atoms_section(f"{header}\n\n{section}")
+                    self._assert_coordinates(system, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+                    self.assertNotIn("spins", system.data)
+                    if style == "atomic":
+                        self.assertNotIn("charges", system.data)
+                    else:
+                        self._assert_charges(system, [-0.5, 0.5])
+
     def test_bond_style_no_comment_detection(self) -> None:
         """Test automatic detection of bond style without style comment."""
         self._test_style_parsing("bond_no_comment")

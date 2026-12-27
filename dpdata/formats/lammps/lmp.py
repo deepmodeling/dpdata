@@ -148,7 +148,11 @@ def box2lmpbox(orig, box):
 
 
 def get_atoms(lines):
-    return _get_block(lines, "Atoms")
+    rows = _get_block(lines, "Atoms")
+    if rows is None:
+        return None
+    # LAMMPS allows a comment at the end of each row, for example ``# Cu``
+    return [row.split("#")[0] for row in rows]
 
 
 def get_natoms(lines):
