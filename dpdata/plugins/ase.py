@@ -348,12 +348,13 @@ class ASETrajFormat(Format):
             for key, values in frames.items():
                 if key in tmp:
                     values.append(tmp[key])
+        if "virials" in frames:
+            ## atoms.info["virial"] may hold nine values instead of a 3x3 matrix
+            frames["virials"] = [vv.reshape(-1, 3, 3) for vv in frames["virials"]]
 
         ## Join the frames once, since appending to an array copies it
         for key, values in frames.items():
             dict_frames[key] = np.concatenate(values)
-        if "virials" in dict_frames:
-            dict_frames["virials"] = dict_frames["virials"].reshape(-1, 3, 3)
 
         return dict_frames
 
