@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
 
+import numpy as np
 from comp_sys import CompLabeledSys, CompSys, IsPBC
 from context import dpdata
 
@@ -88,6 +91,28 @@ class TestASEtraj4Labeled(unittest.TestCase, CompLabeledSys, IsPBC):
         self.e_places = 6
         self.f_places = 6
         self.v_places = 4
+
+
+@unittest.skipIf(skip_ase, "skip ase related test. install ase to fix")
+class TestASEtrajMixedVirials(unittest.TestCase):
+    def test_nine_values_and_matrix(self):
+        from ase import Atoms
+        from ase.calculators.singlepoint import SinglePointCalculator
+        from ase.io.trajectory import Trajectory
+
+        virials = np.arange(18.0).reshape(2, 3, 3)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            file_name = os.path.join(tmpdir, "mixed.traj")
+            with Trajectory(file_name, "w") as traj:
+                for virial in (virials[0].ravel(), virials[1]):
+                    atoms = Atoms("H", cell=[5, 5, 5], pbc=True)
+                    atoms.info["virial"] = virial
+                    atoms.calc = SinglePointCalculator(
+                        atoms, energy=0.0, forces=np.zeros((1, 3))
+                    )
+                    traj.write(atoms)
+            system = dpdata.LabeledSystem(file_name, fmt="ase/traj")
+        np.testing.assert_array_equal(system.data["virials"], virials)
 
 
 if __name__ == "__main__":
