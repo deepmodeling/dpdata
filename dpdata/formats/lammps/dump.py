@@ -151,7 +151,11 @@ def safe_get_posi(lines, cell, orig=np.zeros(3), unwrap=False):
 
 
 def get_dumpbox(lines):
-    blk, h = _get_block(lines, "BOX BOUNDS")
+    """Return bounds and tilt factors for orthogonal or restricted boxes."""
+    return _bounds_and_tilt(*_get_block(lines, "BOX BOUNDS"))
+
+
+def _bounds_and_tilt(blk, h):
     bounds = np.zeros([3, 2])
     tilt = np.zeros([3])
     load_tilt = "xy xz yz" in h
@@ -162,6 +166,20 @@ def get_dumpbox(lines):
         if load_tilt:
             tilt[dd] = info[2]
     return bounds, tilt
+
+
+def _is_general_triclinic(header):
+    return header.split()[3:5] == ["abc", "origin"]
+
+
+def _get_origin_and_cell(lines):
+    """Read orthogonal, restricted triclinic or general triclinic dump boxes."""
+    block, header = _get_block(lines, "BOX BOUNDS")
+    if _is_general_triclinic(header):
+        # Each row gives an edge vector and one component of the origin.
+        box = np.array([line.split()[:4] for line in block[:3]], dtype=float)
+        return box[:, 3], box[:, :3]
+    return dumpbox2box(*_bounds_and_tilt(block, header))
 
 
 def dumpbox2box(bounds, tilt):
@@ -434,7 +452,10 @@ def _atom_line_error(line, head):
 def _box_line_error(line, head):
     """Return why a BOX BOUNDS row is unusable, or ``None`` if valid."""
     words = line.split()
-    ncols = 3 if "xy xz yz" in head else 2
+    if _is_general_triclinic(head):
+        ncols = 4
+    else:
+        ncols = 3 if "xy xz yz" in head else 2
     if len(words) < ncols:
         return f"truncated box bound line {line.strip()!r}"
 
@@ -557,8 +578,7 @@ def system_data(
         assert len(type_map) >= len(system["atom_numbs"])
         for ii in range(len(system["atom_numbs"])):
             system["atom_names"].append(type_map[ii])
-    bounds, tilt = get_dumpbox(lines)
-    orig, cell = dumpbox2box(bounds, tilt)
+    orig, cell = _get_origin_and_cell(lines)
     system["orig"] = np.array(orig) - np.array(orig)
     system["cells"] = [np.array(cell)]
     system["atom_types"] = get_atype(lines, type_idx_zero=type_idx_zero)
@@ -570,8 +590,7 @@ def system_data(
         system["spins"] = [spin]
         has_spin = True
     for ii in range(1, len(array_lines)):
-        bounds, tilt = get_dumpbox(array_lines[ii])
-        orig, cell = dumpbox2box(bounds, tilt)
+        orig, cell = _get_origin_and_cell(array_lines[ii])
         system["cells"].append(cell)
         atype = get_atype(array_lines[ii], type_idx_zero=type_idx_zero)
         # map atom type; a[as[a][as[as[b]]]] = b[as[b][as^{-1}[b]]] = b[id]
@@ -640,6 +659,12 @@ def from_system_data(system, f_idx=0, timestep=0):
     cell = system["cells"][f_idx]
     atom_types = system["atom_types"]
     orig = system.get("orig", np.zeros(3))
+
+    # The xy/xz/yz format needs a restricted box. Rotate the positions
+    # about the box origin along with the cell, as for LAMMPS data files.
+    if np.any(np.triu(cell, k=1)) or np.any(np.diag(cell) < 0):
+        cell, relative = lmp.rotate_to_lower_triangle(cell, coords - orig)
+        coords = relative + orig
 
     # Convert cell to dump format (bounds and tilt)
     bounds, tilt = box2dumpbox(orig, cell)
