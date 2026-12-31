@@ -151,10 +151,13 @@ class LAMMPSDumpFormat(Format):
     `LAMMPS <https://www.lammps.org/>`_ (Large-scale Atomic/Molecular
     Massively Parallel Simulator) is a classical molecular dynamics code.
 
-    The reader handles scaled, unscaled, wrapped, and image-flag coordinates,
+    The reader supports orthogonal and restricted triclinic boxes, as well as
+    general triclinic boxes written with ``dump_modify triclinic/general yes``.
+    It handles scaled, unscaled, wrapped, and image-flag coordinates,
     supports frame subsampling, and can use a LAMMPS input file to resolve
     additional atom-style information. Numeric atom types can be mapped to
-    elements with ``type_map``.
+    elements with ``type_map``. The dump writer uses the restricted triclinic
+    representation and rotates general boxes and coordinates together.
     """
 
     @Format.post("shift_orig_zero")
